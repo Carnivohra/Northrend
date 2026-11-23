@@ -6,14 +6,15 @@ IndentWidth: 4
 AccessModifierOffset: -4
 ContinuationIndentWidth: 4
 TabWidth: 4
-UseTab: Never
+UseTab: Always
 ColumnLimit: 120
 AlignAfterOpenBracket: DontAlign
 AlignOperands: DontAlign
+BreakBeforeTernaryOperators: false
 
 BreakBeforeBraces: Attach
 BreakConstructorInitializers: AfterColon
-PackConstructorInitializers: NextLine
+PackConstructorInitializers: BinPack
 ConstructorInitializerIndentWidth: 4
 
 AllowShortBlocksOnASingleLine: Never
@@ -22,6 +23,11 @@ AllowShortFunctionsOnASingleLine: Empty
 AllowShortIfStatementsOnASingleLine: Never
 AllowShortLoopsOnASingleLine: false
 
+# Keep the callee and the first arguments together on wrapped assignments.
+PenaltyBreakAssignment: 100
+PenaltyBreakBeforeFirstCallParameter: 100
+AllowAllArgumentsOnNextLine: false
+AllowAllParametersOfDeclarationOnNextLine: false
 BinPackArguments: true
 BinPackParameters: true
 Cpp11BracedListStyle: true
