@@ -1,27 +1,40 @@
 #pragma once
 
-#include "ECS/entity.hpp"
 #include "Presentation/Map/Object/instance.hpp"
+#include "World/Map/Object/placement.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <span>
+#include <unordered_map>
 #include <vector>
 
 namespace Northrend {
 
+struct ResidentMapObject final {
+	std::size_t references = 0;
+	std::optional<PresentationMapObjectInstance> instance;
+	bool prepared = false;
+};
+
+struct PlacementHash final {
+	std::size_t operator()(const MapObjectPlacement& placement) const noexcept {
+		return placement.id;
+	}
+};
+
+struct SamePlacement final {
+	bool operator()(const MapObjectPlacement& a, const MapObjectPlacement& b) const noexcept;
+};
+
+using ResidentMapObjects = std::unordered_map<MapObjectPlacement, ResidentMapObject, PlacementHash, SamePlacement>;
+
 class PresentationMapObjectTile final {
 public:
-    void reset(std::size_t objectCount);
-
-    std::vector<PresentationMapObjectInstance> instances;
-    std::vector<Entity> entities;
-    std::vector<std::uint32_t> entityGroups;
-    std::vector<bool> entityVisibility;
-    std::vector<std::size_t> firstEntities;
-    std::vector<std::size_t> entityCounts;
-    std::vector<bool> rendered;
-    std::vector<bool> completed;
-    std::size_t remaining = 0;
+	void load(std::span<const MapObjectPlacement> placements, ResidentMapObjects& residents);
+	// unordered_map nodes stay at the same address across rehashes.
+	std::vector<ResidentMapObjects::value_type*> placements;
 };
 
 }

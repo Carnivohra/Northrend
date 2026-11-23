@@ -8,14 +8,14 @@ struct AppPlan;
 
 class App final {
 public:
-    App(Backend& backend, BackendApplication& application, const AppPlan& plan) noexcept;
+	App(Backend& backend, BackendApplication& application, const AppPlan& plan) noexcept;
 
-    void run();
+	void run();
 
 private:
-    Backend& backend;
-    BackendApplication& application;
-    const AppPlan& plan;
+	Backend& backend;
+	BackendApplication& application;
+	const AppPlan& plan;
 };
 
 }

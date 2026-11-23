@@ -6,8 +6,8 @@
 namespace Northrend {
 
 struct AppPlan final {
-    BackendPlan backend;
-    EnginePlan engine;
+	BackendPlan backend;
+	EnginePlan engine;
 };
 
 }

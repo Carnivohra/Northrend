@@ -11,15 +11,15 @@ class PresentationTextureCache;
 
 class PresentationTextureEntry final {
 public:
-    PresentationTextureEntry(AssetRequest request, TextureHandle texture) noexcept;
+	PresentationTextureEntry(AssetRequest request, TextureHandle texture) noexcept;
 
 private:
-    friend class PresentationTextureCache;
+	friend class PresentationTextureCache;
 
-    AssetRequest request;
-    TextureHandle texture;
-    std::size_t references = 1;
-    bool uploaded = false;
+	AssetRequest request;
+	TextureHandle texture;
+	std::size_t references = 1;
+	bool uploaded = false;
 };
 
 }

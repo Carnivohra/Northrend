@@ -8,31 +8,31 @@
 namespace Northrend {
 
 std::optional<AssetId> PresentationMapObjectModel::texture(const std::string_view path) {
-    return path.empty() ? std::nullopt : std::optional<AssetId>(std::in_place, path);
+	return path.empty() ? std::nullopt : std::optional<AssetId>(std::in_place, path);
 }
 
 PresentationMapObjectModel::PresentationMapObjectModel(const MapObjectAsset& object) : modelGeometry(object) {
-    const Wmo& root = object.root();
-    this->modelMaterials.reserve(root.header().materialCount);
+	const Wmo& root = object.root();
+	this->modelMaterials.reserve(root.header().materialCount);
 
-    for (std::size_t index = 0; index < root.header().materialCount; ++index) {
-        const Wmo::Material& material = root.material(index);
-        this->modelMaterials.push_back(PresentationMapObjectMaterial {
-            .texture1 = texture(material.texture1),
-            .texture2 = texture(material.texture2),
-            .flags = material.flags,
-            .shader = material.shader,
-            .blendMode = material.blendMode
-        });
-    }
+	for (std::size_t index = 0; index < root.header().materialCount; ++index) {
+		const Wmo::Material& material = root.material(index);
+		this->modelMaterials.push_back(PresentationMapObjectMaterial {
+			.texture1 = texture(material.texture1),
+			.texture2 = texture(material.texture2),
+			.flags = material.flags,
+			.shader = material.shader,
+			.blendMode = material.blendMode
+		});
+	}
 }
 
 const PresentationMapObjectGeometry& PresentationMapObjectModel::geometry() const noexcept {
-    return this->modelGeometry;
+	return this->modelGeometry;
 }
 
 std::span<const PresentationMapObjectMaterial> PresentationMapObjectModel::materials() const noexcept {
-    return this->modelMaterials;
+	return this->modelMaterials;
 }
 
 }

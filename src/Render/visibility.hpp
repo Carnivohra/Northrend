@@ -5,7 +5,7 @@
 namespace Northrend {
 
 struct RenderVisibility final {
-    bool visible = true;
+	bool visible = true;
 };
 
 static_assert(std::is_trivially_copyable_v<RenderVisibility>);

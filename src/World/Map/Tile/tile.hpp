@@ -15,16 +15,16 @@ class MapObjectLoader;
 
 class MapTile final {
 public:
-    MapTile(const Adt& adt, MapObjectLoader& objects, AssetPriority priority, std::uint32_t generation);
+	MapTile(const Adt& adt, MapObjectLoader& objects, AssetPriority priority, std::uint32_t generation);
 
-    [[nodiscard]] const TerrainGeometry& terrain() const noexcept;
-    [[nodiscard]] const TerrainMaterial& material() const noexcept;
-    [[nodiscard]] std::span<const MapObjectPlacement> objects() const noexcept;
+	[[nodiscard]] const TerrainGeometry& terrain() const noexcept;
+	[[nodiscard]] const TerrainMaterial& material() const noexcept;
+	[[nodiscard]] std::span<const MapObjectPlacement> objects() const noexcept;
 
 private:
-    TerrainGeometry terrainGeometry;
-    TerrainMaterial terrainMaterial;
-    std::vector<MapObjectPlacement> mapObjects;
+	TerrainGeometry terrainGeometry;
+	TerrainMaterial terrainMaterial;
+	std::vector<MapObjectPlacement> mapObjects;
 };
 
 }

@@ -3,8 +3,8 @@
 namespace Northrend {
 
 struct Win32WindowHandle {
-    void* instance;
-    void* window;
+	void* instance;
+	void* window;
 };
 
 }

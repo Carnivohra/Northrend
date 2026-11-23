@@ -6,88 +6,140 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <stdexcept>
+#include <tuple>
 
 namespace Northrend {
 
 std::int8_t PresentationMapObjectGeometry::encode_normal(const float value) noexcept {
-    const float normalized = std::clamp(value, -1.0F, 1.0F);
-    return static_cast<std::int8_t>(std::lround(normalized * 127.0F));
+	const float normalized = std::clamp(value, -1.0F, 1.0F);
+	return static_cast<std::int8_t>(std::lround(normalized * 127.0F));
 }
 
 PresentationMapObjectGeometry::PresentationMapObjectGeometry(const MapObjectAsset& object) {
-    const std::span<const WmoGroup> groups = object.groups();
-    std::size_t vertexCount = 0;
-    std::size_t indexCount = 0;
-    std::size_t sectionCount = 0;
+	const std::span<const WmoGroup> groups = object.groups();
+	std::size_t vertexCount = 0;
+	std::size_t indexCount = 0;
+	std::size_t sectionCount = 0;
 
-    for (const WmoGroup& group : groups) {
-        vertexCount += group.vertices().size();
-        indexCount += group.indices().size();
-        sectionCount += group.batches().size();
-    }
+	for (const WmoGroup& group : groups) {
+		vertexCount += group.vertices().size();
+		for (const auto& batch : group.batches()) {
+			indexCount += batch.indexCount;
+		}
+		sectionCount += group.batches().size();
+	}
 
-    if (vertexCount > std::numeric_limits<std::uint32_t>::max() ||
-        indexCount > std::numeric_limits<std::uint32_t>::max()) {
-        throw std::overflow_error("WMO geometry exceeds the presentation index range");
-    }
+	if (vertexCount > std::numeric_limits<std::uint32_t>::max() ||
+		indexCount > std::numeric_limits<std::uint32_t>::max() ||
+		sectionCount > std::numeric_limits<std::uint32_t>::max()) {
+		throw std::overflow_error("WMO geometry exceeds the presentation index range");
+	}
 
-    this->meshVertices.reserve(vertexCount);
-    this->meshIndices.reserve(indexCount);
-    this->meshSections.reserve(sectionCount);
-    this->meshGroups.reserve(groups.size());
+	this->meshVertices.reserve(vertexCount);
+	this->meshIndices.reserve(indexCount);
+	this->meshSections.reserve(sectionCount);
+	this->renderClusters.reserve(groups.size());
+	std::uint32_t vertexBase = 0;
 
-    for (std::size_t groupIndex = 0; groupIndex < groups.size(); ++groupIndex) {
-        const WmoGroup& group = groups[groupIndex];
-        const std::span<const Vector3> positions = group.vertices();
-        const std::span<const Vector3> normals = group.normals();
-        const std::span<const WmoGroup::TextureCoordinate> coordinates = group.texture_coordinates(0);
-        const std::uint32_t vertexOffset = static_cast<std::uint32_t>(this->meshVertices.size());
-        const std::uint32_t indexOffset = static_cast<std::uint32_t>(this->meshIndices.size());
+	for (const WmoGroup& group : groups) {
+		const std::span<const Vector3> positions = group.vertices();
+		const std::span<const Vector3> normals = group.normals();
+		const std::span<const WmoGroup::TextureCoordinate> coordinates = group.texture_coordinates(0);
+		const std::uint32_t vertexOffset = static_cast<std::uint32_t>(this->meshVertices.size());
+		constexpr std::uint32_t indexWindow = 1U << 16;
 
-        for (std::size_t vertex = 0; vertex < positions.size(); ++vertex) {
-            const Vector3& normal = normals[vertex];
-            this->meshVertices.push_back(MeshVertex {
-                .position = positions[vertex],
-                .normal = {encode_normal(normal.x), encode_normal(normal.y), encode_normal(normal.z), 0},
-                .textureCoordinates = {coordinates[vertex].u, coordinates[vertex].v}
-            });
-        }
+		if (positions.size() + static_cast<std::uint64_t>(vertexOffset - vertexBase) > indexWindow) {
+			vertexBase = vertexOffset;
+		}
 
-        for (const std::uint16_t index : group.indices()) {
-            this->meshIndices.push_back(vertexOffset + index);
-        }
+		const auto groupOffset = vertexOffset - vertexBase;
+		const std::uint32_t firstSection = static_cast<std::uint32_t>(this->meshSections.size());
 
-        for (const WmoGroup::Batch& batch : group.batches()) {
-            this->meshSections.push_back(PresentationMapObjectSection {
-                .firstIndex = indexOffset + batch.firstIndex,
-                .indexCount = batch.indexCount,
-                .material = batch.material,
-                .group = static_cast<std::uint32_t>(groupIndex)
-            });
-        }
+		for (std::size_t vertex = 0; vertex < positions.size(); ++vertex) {
+			const Vector3& normal = normals[vertex];
+			this->meshVertices.push_back(MeshVertex {
+				.position = positions[vertex],
+				.normal = {encode_normal(normal.x), encode_normal(normal.y), encode_normal(normal.z), 0},
+				.textureCoordinates = {coordinates[vertex].u, coordinates[vertex].v}
+			});
+		}
 
-        this->meshGroups.push_back(PresentationMapObjectGroup {
-            .minimum = group.header().minimum,
-            .maximum = group.header().maximum
-        });
-    }
+		const auto key = [&object](const WmoGroup::Batch& batch) {
+			const bool opaque = batch.material < object.root().header().materialCount &&
+				object.root().material(batch.material).blendMode < 2;
+			return opaque ? std::tuple {false, batch.material, batch.flags} :
+							std::tuple {true, std::uint8_t {0}, std::uint8_t {0}};
+		};
+		std::vector<WmoGroup::Batch> batches(group.batches().begin(), group.batches().end());
+		std::stable_sort(batches.begin(), batches.end(),
+			[&](const auto& left, const auto& right) { return key(left) < key(right); });
+		const WmoGroup::Batch* previous = nullptr;
+
+		for (const auto& batch : batches) {
+			const auto batchKey = key(batch);
+
+			if (previous && !std::get<0>(batchKey) && batchKey == key(*previous) &&
+				this->meshSections.back().indexCount % 3 == 0) {
+				this->meshSections.back().indexCount += batch.indexCount;
+			} else {
+				this->meshSections.push_back(PresentationMapObjectSection {
+					.firstIndex = static_cast<std::uint32_t>(this->meshIndices.size()),
+					.indexCount = batch.indexCount,
+					.firstVertex = vertexBase,
+					.material = batch.material,
+					.meshSection = 0
+				});
+			}
+			const auto indices = group.indices().subspan(batch.firstIndex, batch.indexCount);
+
+			if (groupOffset == 0) {
+				this->meshIndices.insert(this->meshIndices.end(), indices.begin(), indices.end());
+			} else {
+				for (auto index : indices) {
+					this->meshIndices.push_back(static_cast<std::uint16_t>(groupOffset + index));
+				}
+			}
+
+			previous = &batch;
+		}
+
+		this->renderClusters.push_back(RenderCluster {
+			.minimum = group.header().minimum,
+			.maximum = group.header().maximum,
+			.firstSection = firstSection,
+			.sectionCount = static_cast<std::uint32_t>(this->meshSections.size()) - firstSection
+		});
+	}
+
+	std::vector<std::uint32_t> uploadOrder(this->meshSections.size());
+	std::iota(uploadOrder.begin(), uploadOrder.end(), 0U);
+	std::stable_sort(uploadOrder.begin(), uploadOrder.end(), [this](auto a, auto b) {
+		const auto& left = this->meshSections[a];
+		const auto& right = this->meshSections[b];
+		return std::tie(left.firstVertex, left.material) < std::tie(right.firstVertex, right.material);
+	});
+
+	for (std::size_t i = 0; i < uploadOrder.size(); ++i) {
+		this->meshSections[uploadOrder[i]].meshSection = static_cast<std::uint32_t>(i);
+	}
 }
 
 std::span<const MeshVertex> PresentationMapObjectGeometry::vertices() const noexcept {
-    return this->meshVertices;
+	return this->meshVertices;
 }
 
-std::span<const std::uint32_t> PresentationMapObjectGeometry::indices() const noexcept {
-    return this->meshIndices;
+std::span<const std::uint16_t> PresentationMapObjectGeometry::indices() const noexcept {
+	return this->meshIndices;
 }
 
 std::span<const PresentationMapObjectSection> PresentationMapObjectGeometry::sections() const noexcept {
-    return this->meshSections;
+	return this->meshSections;
 }
 
-std::span<const PresentationMapObjectGroup> PresentationMapObjectGeometry::groups() const noexcept {
-    return this->meshGroups;
+std::span<const RenderCluster> PresentationMapObjectGeometry::clusters() const noexcept {
+	return this->renderClusters;
 }
 
 }

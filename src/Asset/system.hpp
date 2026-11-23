@@ -14,36 +14,36 @@ class Work;
 
 class AssetSystem final {
 public:
-    AssetSystem(const AssetPlan& plan, ThreadPool& threadPool);
-    ~AssetSystem();
+	AssetSystem(const AssetPlan& plan, ThreadPool& threadPool);
+	~AssetSystem();
 
-    AssetSystem(const AssetSystem&) = delete;
-    AssetSystem& operator=(const AssetSystem&) = delete;
-    AssetSystem(AssetSystem&&) = delete;
-    AssetSystem& operator=(AssetSystem&&) = delete;
+	AssetSystem(const AssetSystem&) = delete;
+	AssetSystem& operator=(const AssetSystem&) = delete;
+	AssetSystem(AssetSystem&&) = delete;
+	AssetSystem& operator=(AssetSystem&&) = delete;
 
-    void start();
-    void tick();
+	void start();
+	void tick();
 
-    [[nodiscard]] bool ready() const noexcept;
-    [[nodiscard]] AssetRequest request(AssetId asset, AssetPriority priority = AssetPriority::normal);
-    [[nodiscard]] const DatabaseStore& databases() const noexcept;
+	[[nodiscard]] bool ready() const noexcept;
+	[[nodiscard]] AssetRequest request(AssetId asset, AssetPriority priority = AssetPriority::normal);
+	[[nodiscard]] const DatabaseStore& databases() const noexcept;
 
-    void request_stop() noexcept;
-    void stop();
+	void request_stop() noexcept;
+	void stop();
 
 private:
-    enum class State { idle, starting, ready, stopped };
+	enum class State { idle, starting, ready, stopped };
 
-    void finish_startup();
+	void finish_startup();
 
-    AssetPlan plan;
-    ThreadPool& threadPool;
-    AssetStore store;
-    AssetStreamer streamer;
-    DatabaseStore databaseStore;
-    std::shared_ptr<Work> startup;
-    State state = State::idle;
+	AssetPlan plan;
+	ThreadPool& threadPool;
+	AssetStore store;
+	AssetStreamer streamer;
+	DatabaseStore databaseStore;
+	std::shared_ptr<Work> startup;
+	State state = State::idle;
 };
 
 }

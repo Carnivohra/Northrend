@@ -5,10 +5,10 @@
 namespace Northrend {
 
 struct Quaternion final {
-    float x = 0.0F;
-    float y = 0.0F;
-    float z = 0.0F;
-    float w = 1.0F;
+	float x = 0.0F;
+	float y = 0.0F;
+	float z = 0.0F;
+	float w = 1.0F;
 };
 
 static_assert(sizeof(Quaternion) == sizeof(float) * 4);

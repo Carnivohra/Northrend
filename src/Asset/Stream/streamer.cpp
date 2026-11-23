@@ -4,7 +4,6 @@
 #include "Asset/store.hpp"
 #include "Thread/pool.hpp"
 
-#include <cstdint>
 #include <exception>
 #include <stdexcept>
 #include <utility>
@@ -14,139 +13,90 @@ namespace Northrend {
 AssetStreamer::AssetStreamer(AssetStore& store, ThreadPool& pool) noexcept : store(store), pool(pool) {}
 
 AssetStreamer::~AssetStreamer() {
-    this->stop();
+	this->stop();
 }
 
 AssetRequest AssetStreamer::request(AssetId asset, AssetPriority priority) {
-    const std::string key(asset.path());
-    std::unique_lock lock(this->mutex);
+	std::string key(asset.path());
+	const std::scoped_lock lock(this->mutex);
 
-    if (this->stopping) {
-        throw std::runtime_error("Asset streamer is stopped");
-    }
+	if (this->stopping) {
+		throw std::runtime_error("Asset streamer is stopped");
+	}
 
-    if (const auto position = this->active.find(key); position != this->active.end()) {
-        if (std::shared_ptr<AssetState> state = position->second.lock()) {
-            const auto workPosition = this->work.find(key);
+	auto position = this->active.try_emplace(std::move(key)).first;
+	Entry& entry = position->second;
 
-            if (state->queued() && workPosition != this->work.end() &&
-                static_cast<std::uint8_t>(priority) > static_cast<std::uint8_t>(state->priority()) &&
-                this->pool.promote(workPosition->second, priority)) {
-                state->set_priority(priority);
-            }
+	if (auto state = entry.state.lock()) {
+		if (state->queued() && priority > state->priority() && this->pool.promote(entry.work, priority)) {
+			state->set_priority(priority);
+		}
 
-            return AssetRequest(std::move(state));
-        }
+		return AssetRequest(std::move(state));
+	}
 
-        this->active.erase(position);
-        this->work.erase(key);
-    }
-
-    auto state = std::make_shared<AssetState>(std::move(asset), priority);
-    this->active.emplace(key, state);
-
-    try {
-        this->work.emplace(key, nullptr);
-    } catch (...) {
-        this->active.erase(key);
-        throw;
-    }
-
-    try {
-        this->work.at(key) = this->pool.submit(priority, [this, state] { this->load(state); });
-    } catch (...) {
-        this->work.erase(key);
-        this->active.erase(key);
-        throw;
-    }
-
-    return AssetRequest(std::move(state));
+	try {
+		auto state = std::make_shared<AssetState>(std::move(asset), priority);
+		entry.work = this->pool.submit(priority, [this, state] { this->load(state); });
+		entry.state = state;
+		return AssetRequest(std::move(state));
+	} catch (...) {
+		this->active.erase(position);
+		throw;
+	}
 }
 
 void AssetStreamer::tick() noexcept {
-    const std::scoped_lock lock(this->mutex);
-    this->prune();
+	const std::scoped_lock lock(this->mutex);
+	const auto now = std::chrono::steady_clock::now();
+
+	if (now >= this->nextPrune) {
+		std::erase_if(this->active,
+			[](const auto& pair) { return pair.second.state.expired() && pair.second.work->ready(); });
+		this->nextPrune = now + std::chrono::milliseconds(100);
+	}
 }
 
 void AssetStreamer::stop() noexcept {
-    {
-        const std::scoped_lock lock(this->mutex);
+	decltype(this->active) pending;
+	{
+		const std::scoped_lock lock(this->mutex);
 
-        if (this->stopping) {
-            return;
-        }
+		if (this->stopping) {
+			return;
+		}
 
-        this->stopping = true;
+		this->stopping = true;
+		pending.swap(this->active);
+	}
 
-        for (const auto& entry : this->active) {
-            if (const std::shared_ptr<AssetState> currentState = entry.second.lock()) {
-                currentState->cancel();
-            }
-        }
+	for (auto& [key, entry] : pending) {
+		if (auto state = entry.state.lock()) {
+			state->cancel();
+		}
 
-        for (const auto& entry : this->work) {
-            entry.second->cancel();
-        }
-    }
+		entry.work->cancel();
+	}
 
-    while (true) {
-        std::shared_ptr<Work> currentWork;
-
-        {
-            const std::scoped_lock lock(this->mutex);
-
-            if (this->work.empty()) {
-                this->active.clear();
-                return;
-            }
-
-            currentWork = this->work.begin()->second;
-        }
-
-        try {
-            currentWork->wait();
-        } catch (...) {
-        }
-
-        const std::scoped_lock lock(this->mutex);
-
-        for (auto position = this->work.begin(); position != this->work.end(); ++position) {
-            if (position->second == currentWork) {
-                this->active.erase(position->first);
-                this->work.erase(position);
-                break;
-            }
-        }
-    }
+	for (auto& [key, entry] : pending) {
+		try {
+			entry.work->wait();
+		} catch (...) {
+		}
+	}
 }
 
 void AssetStreamer::load(const std::shared_ptr<AssetState>& state) noexcept {
-    if (!state->begin()) {
-        return;
-    }
+	if (!state->begin()) {
+		return;
+	}
 
-    try {
-        auto data = std::make_shared<AssetData>(this->store.read(state->asset()));
-        state->complete(std::move(data));
-    } catch (...) {
-        state->fail(std::current_exception());
-    }
-}
-
-void AssetStreamer::prune() noexcept {
-    for (auto position = this->work.begin(); position != this->work.end();) {
-        const auto statePosition = this->active.find(position->first);
-
-        if (position->second->ready() && (statePosition == this->active.end() || statePosition->second.expired())) {
-            if (statePosition != this->active.end()) {
-                this->active.erase(statePosition);
-            }
-
-            position = this->work.erase(position);
-        } else {
-            ++position;
-        }
-    }
+	try {
+		auto data = std::make_shared<AssetData>(this->store.read(state->asset()));
+		state->complete(std::move(data));
+	} catch (...) {
+		state->fail(std::current_exception());
+	}
 }
 
 }

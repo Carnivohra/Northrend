@@ -3,19 +3,19 @@
 namespace Northrend {
 
 Entity Registry::create() {
-    return Entity(this->world.entity().id());
+	return Entity(this->world.entity().id());
 }
 
 void Registry::destroy(Entity entity) {
-    this->world.entity(entity.id()).destruct();
+	this->world.entity(entity.id()).destruct();
 }
 
 bool Registry::alive(Entity entity) const noexcept {
-    return this->world.is_alive(entity.id());
+	return this->world.is_alive(entity.id());
 }
 
 void Registry::progress(std::chrono::duration<float> delta) {
-    this->world.progress(delta.count());
+	this->world.progress(delta.count());
 }
 
 }

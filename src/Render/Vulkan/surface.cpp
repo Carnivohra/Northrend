@@ -6,16 +6,16 @@
 namespace Northrend {
 
 VulkanSurface::VulkanSurface(VulkanInstance& instance, const NativeWindowHandle& windowHandle) :
-    instance(instance), surface(VulkanPlatform::create_surface(instance.handle(), windowHandle)) {}
+	instance(instance), surface(VulkanPlatform::create_surface(instance.handle(), windowHandle)) {}
 
 VulkanSurface::~VulkanSurface() {
-    if (this->surface != VK_NULL_HANDLE) {
-        vkDestroySurfaceKHR(this->instance.handle(), this->surface, nullptr);
-    }
+	if (this->surface != VK_NULL_HANDLE) {
+		vkDestroySurfaceKHR(this->instance.handle(), this->surface, nullptr);
+	}
 }
 
 VkSurfaceKHR VulkanSurface::handle() const noexcept {
-    return this->surface;
+	return this->surface;
 }
 
 }

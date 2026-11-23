@@ -3,8 +3,8 @@
 namespace Northrend {
 
 struct WaylandWindowHandle {
-    void* display;
-    void* surface;
+	void* display;
+	void* surface;
 };
 
 }

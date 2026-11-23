@@ -1,79 +1,92 @@
 #include "Render/frustum.hpp"
 
+#include <bit>
 #include <cmath>
 #include <cstddef>
 
 namespace Northrend {
 
 Frustum::Frustum(const Matrix4& matrix) noexcept {
-    const auto row = [&matrix](
-                         const std::size_t row, const std::size_t column) { return matrix.values[column * 4 + row]; };
-    const auto plane = [&row](const std::size_t first, const float factor, const std::size_t second) {
-        std::array<float, PlaneSize> result;
+	const auto row = [&matrix](const std::size_t row, const std::size_t column) {
+		return matrix.values[column * 4 + row];
+	};
+	const auto plane = [&row](const std::size_t first, const float factor, const std::size_t second) {
+		std::array<float, PlaneSize> result;
 
-        for (std::size_t component = 0; component < PlaneSize; ++component) {
-            result[component] = row(first, component) + factor * row(second, component);
-        }
+		for (std::size_t component = 0; component < PlaneSize; ++component) {
+			result[component] = row(first, component) + factor * row(second, component);
+		}
 
-        const float length = std::sqrt(result[0] * result[0] + result[1] * result[1] + result[2] * result[2]);
+		const float length = std::sqrt(result[0] * result[0] + result[1] * result[1] + result[2] * result[2]);
 
-        if (length > 0.0F) {
-            for (float& component : result) {
-                component /= length;
-            }
-        }
+		if (length > 0.0F) {
+			for (float& component : result) {
+				component /= length;
+			}
+		}
 
-        return result;
-    };
+		return result;
+	};
 
-    this->planes[0] = plane(3, 1.0F, 0);
-    this->planes[1] = plane(3, -1.0F, 0);
-    this->planes[2] = plane(3, 1.0F, 1);
-    this->planes[3] = plane(3, -1.0F, 1);
-    this->planes[4] = plane(2, 0.0F, 0);
-    this->planes[5] = plane(3, -1.0F, 2);
+	this->planes[0] = plane(3, 1.0F, 0);
+	this->planes[1] = plane(3, -1.0F, 0);
+	this->planes[2] = plane(3, 1.0F, 1);
+	this->planes[3] = plane(3, -1.0F, 1);
+	this->planes[4] = plane(2, 0.0F, 0);
+	this->planes[5] = plane(3, -1.0F, 2);
 }
 
-Frustum::Relation Frustum::classify(const Vector3& minimum, const Vector3& maximum) const noexcept {
-    Relation relation = Relation::inside;
+Frustum::PlaneMask Frustum::intersecting_planes(const Vector3& minimum, const Vector3& maximum) const noexcept {
+	PlaneMask mask = 0;
 
-    for (const auto& plane : this->planes) {
-        const float positiveX = plane[0] >= 0.0F ? maximum.x : minimum.x;
-        const float positiveY = plane[1] >= 0.0F ? maximum.y : minimum.y;
-        const float positiveZ = plane[2] >= 0.0F ? maximum.z : minimum.z;
-        const float positiveDistance =
-            plane[0] * positiveX + plane[1] * positiveY + plane[2] * positiveZ + plane[3];
+	for (std::size_t index = 0; index < this->planes.size(); ++index) {
+		const auto& plane = this->planes[index];
+		const float positiveX = plane[0] >= 0.0F ? maximum.x : minimum.x;
+		const float positiveY = plane[1] >= 0.0F ? maximum.y : minimum.y;
+		const float positiveZ = plane[2] >= 0.0F ? maximum.z : minimum.z;
+		const float positiveDistance = plane[0] * positiveX + plane[1] * positiveY + plane[2] * positiveZ + plane[3];
 
-        if (positiveDistance < -Margin) {
-            return Relation::outside;
-        }
+		if (positiveDistance < -Margin) {
+			return Outside;
+		}
 
-        const float negativeX = plane[0] >= 0.0F ? minimum.x : maximum.x;
-        const float negativeY = plane[1] >= 0.0F ? minimum.y : maximum.y;
-        const float negativeZ = plane[2] >= 0.0F ? minimum.z : maximum.z;
-        const float negativeDistance =
-            plane[0] * negativeX + plane[1] * negativeY + plane[2] * negativeZ + plane[3];
+		const float negativeX = plane[0] >= 0.0F ? minimum.x : maximum.x;
+		const float negativeY = plane[1] >= 0.0F ? minimum.y : maximum.y;
+		const float negativeZ = plane[2] >= 0.0F ? minimum.z : maximum.z;
+		const float negativeDistance = plane[0] * negativeX + plane[1] * negativeY + plane[2] * negativeZ + plane[3];
 
-        if (negativeDistance < -Margin) {
-            relation = Relation::intersecting;
-        }
-    }
+		if (negativeDistance < -Margin) {
+			mask |= static_cast<PlaneMask>(1U << index);
+		}
+	}
 
-    return relation;
+	return mask;
 }
 
 bool Frustum::intersects(const Vector3& minimum, const Vector3& maximum) const noexcept {
-    for (const auto& plane : this->planes) {
-        const float x = plane[0] >= 0.0F ? maximum.x : minimum.x;
-        const float y = plane[1] >= 0.0F ? maximum.y : minimum.y;
-        const float z = plane[2] >= 0.0F ? maximum.z : minimum.z;
+	return this->intersects(minimum, maximum, AllPlanes);
+}
 
-        if (plane[0] * x + plane[1] * y + plane[2] * z + plane[3] < -Margin) {
-            return false;
-        }
-    }
+bool Frustum::intersects(const Vector3& minimum, const Vector3& maximum, PlaneMask mask) const noexcept {
+	if ((mask & Outside) != 0) {
+		return false;
+	}
 
-    return true;
+	mask &= AllPlanes;
+
+	while (mask != 0) {
+		const auto& plane = this->planes[std::countr_zero(mask)];
+		mask &= mask - 1;
+		const float x = plane[0] >= 0.0F ? maximum.x : minimum.x;
+		const float y = plane[1] >= 0.0F ? maximum.y : minimum.y;
+		const float z = plane[2] >= 0.0F ? maximum.z : minimum.z;
+
+		if (plane[0] * x + plane[1] * y + plane[2] * z + plane[3] < -Margin) {
+			return false;
+		}
+	}
+
+	return true;
 }
 
 }

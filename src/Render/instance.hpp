@@ -10,12 +10,12 @@
 namespace Northrend {
 
 struct RenderInstance final {
-    MeshHandle mesh;
-    MaterialHandle material;
-    Matrix4 transform;
-    std::uint16_t section = 0;
-    std::uint8_t level = 0;
-    bool worldSpace = false;
+	MeshHandle mesh;
+	MaterialHandle material;
+	Matrix4 transform;
+	std::uint32_t section = 0;
+	std::uint8_t level = 0;
+	bool worldSpace = false;
 };
 
 static_assert(std::is_trivially_copyable_v<RenderInstance>);

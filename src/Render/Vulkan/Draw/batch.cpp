@@ -3,7 +3,6 @@
 #include "Render/Vulkan/Mesh/mesh.hpp"
 #include "Render/Vulkan/Mesh/store.hpp"
 #include "Render/Vulkan/Material/store.hpp"
-#include "Render/Vulkan/Material/constants.hpp"
 #include "Render/Vulkan/Mesh/pipeline.hpp"
 #include "Render/Vulkan/buffer.hpp"
 #include "Render/Vulkan/device.hpp"
@@ -12,14 +11,15 @@
 
 #ifdef NORTHREND_GPU_PROFILING
 #include "Debug/interval.hpp"
+#include "Debug/log.hpp"
 #include "Debug/timing.hpp"
 
 #include <chrono>
-#include <iostream>
 #endif
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <limits>
 #include <span>
 #include <stdexcept>
@@ -32,560 +32,606 @@ VulkanDrawBatch::VulkanDrawBatch(VulkanDevice& device) noexcept : device(device)
 VulkanDrawBatch::~VulkanDrawBatch() = default;
 
 void VulkanDrawBatch::allocate(const std::size_t count) {
-    this->stores.clear();
-    this->stores.resize(count);
+	this->images.clear();
+	this->images.resize(count);
+
+	for (auto& image : this->images) {
+		image.pendingTransforms = {0, this->transforms.size()};
+	}
 }
 
 void VulkanDrawBatch::release() noexcept {
-    this->stores.clear();
-    this->prepared = {};
+	this->images.clear();
+	this->pages.clear();
+	this->worldRanges.clear();
+	this->transforms.clear();
+	this->visibilityKey.reset();
+	this->worldKey.reset();
 }
 
-void VulkanDrawBatch::update(const std::size_t imageIndex, const RenderFrame& frame, const VulkanMeshStore& meshes,
-    const VulkanMaterialStore& materials) {
-    Store& target = this->stores.at(imageIndex);
-    const std::uint64_t meshRevision = meshes.revision();
-    const bool prepareInstances = !this->prepared.initialized ||
-        this->prepared.instanceRevision != frame.instancesRevision || this->prepared.meshRevision != meshRevision;
-    const bool prepareVisibility = prepareInstances || this->prepared.visibilityRevision != frame.visibilityRevision;
-    const bool updateTransformed = !target.transformedInitialized ||
-        target.instanceRevision != frame.instancesRevision || target.visibilityRevision != frame.visibilityRevision ||
-        target.transformedMeshRevision != meshRevision;
-    bool updateWorld = !target.worldInitialized || target.sectionsRevision != frame.sectionsRevision ||
-        target.worldMeshRevision != meshRevision || (this->prepared.hasWorldInstances &&
-            (target.worldInstanceRevision != frame.instancesRevision ||
-                target.worldVisibilityRevision != frame.visibilityRevision));
+bool VulkanDrawBatch::update(const std::size_t imageIndex, const RenderFrame& frame, const VulkanMeshStore& meshes,
+	const VulkanMaterialStore& materials, const std::span<const std::uint8_t> occlusionVisibility,
+	const std::uint64_t occlusionRevision) {
+	const InstanceKey instanceKey {frame.instancesRevision, meshes.revision(), materials.revision()};
+	const VisibilityKey visible {instanceKey, frame.visibilityRevision, occlusionRevision};
+	auto& image = this->images[imageIndex];
 
-    if (!prepareInstances && !prepareVisibility && !updateTransformed && !updateWorld) {
-        return;
-    }
+	if (this->visibilityKey == visible && this->worldKey && this->worldKey->sections == frame.sectionsRevision &&
+		image.visibleVersion == this->visibleVersion && image.worldVersion == this->worldVersion) {
+		return false;
+	}
 
 #ifdef NORTHREND_GPU_PROFILING
-    static Timing rebuildTiming;
-    const auto rebuildStart = std::chrono::steady_clock::now();
+	static Timing rebuildTiming;
+	const auto rebuildStart = std::chrono::steady_clock::now();
 #endif
 
-    if (prepareInstances) {
-        this->prepared.unsigned16.clear();
-        this->prepared.unsigned32.clear();
-        this->prepared.unsigned16.resize(meshes.page_count());
-        this->prepared.unsigned32.resize(meshes.page_count());
-        this->prepared.hasWorldInstances = false;
+	const bool instancesChanged = !this->visibilityKey || this->visibilityKey->source != instanceKey;
 
-        for (std::size_t index = 0; index < frame.instances.size(); ++index) {
-            const RenderInstance& instance = frame.instances[index];
-            const VulkanMesh* mesh = meshes.find(instance.mesh);
+	if (instancesChanged) {
+		this->visibilityKey.reset();
+		this->prepare_instances(frame, meshes, materials);
+	}
 
-            if (!mesh) {
-                continue;
-            }
+	if (this->visibilityKey != visible) {
+		this->visibilityKey.reset();
+		TransformRange changed;
 
-            if (instance.worldSpace) {
-                this->prepared.hasWorldInstances = true;
-                continue;
-            }
+		for (auto& page : this->pages) {
+			for (auto& batch : page) {
+				build_instances(batch.instances, frame, occlusionVisibility, batch.visible, this->transforms, changed);
+			}
+		}
 
-            auto& pending =
-                mesh->index_type() == VK_INDEX_TYPE_UINT16 ? this->prepared.unsigned16 : this->prepared.unsigned32;
-            VulkanDraw draw = mesh->draw(0, instance.section, instance.level);
-            draw.material = instance.material;
-            const MaterialProperties properties = materials.properties(instance.material);
-            pending[mesh->page()].push_back(VulkanInstanceDraw {
-                .draw = draw,
-                .transform = instance.transform,
-                .blendMode = properties.blendMode,
-                .visibilityIndex = index,
-                .doubleSided = (properties.flags & 0x4U) != 0
-            });
-        }
+		for (auto& slot : this->images) {
+			if (instancesChanged) {
+				slot.pendingTransforms = {0, this->transforms.size()};
+			} else if (!changed.empty()) {
+				slot.pendingTransforms.include(changed.first, changed.end);
+			}
+		}
 
-        for (std::size_t page = 0; page < meshes.page_count(); ++page) {
-            sort_instances(this->prepared.unsigned16[page]);
-            sort_instances(this->prepared.unsigned32[page]);
-        }
+		this->visibilityKey = visible;
+		++this->visibleVersion;
+	}
 
-        this->prepared.instanceRevision = frame.instancesRevision;
-        this->prepared.meshRevision = meshRevision;
-        this->prepared.initialized = true;
-    }
+	const WorldKey world {
+		frame.sectionsRevision, instanceKey.meshes, instanceKey.materials,
+		this->hasWorldInstances ? std::optional(frame.instancesRevision) : std::nullopt,
+		this->hasWorldInstances ? frame.visibilityRevision : 0
+	};
 
-    updateWorld = updateWorld || (this->prepared.hasWorldInstances &&
-        (target.worldInstanceRevision != frame.instancesRevision ||
-            target.worldVisibilityRevision != frame.visibilityRevision));
+	if (this->worldKey != world) {
+		this->worldKey.reset();
+		this->prepare_world(frame, meshes);
+		this->worldKey = world;
+		++this->worldVersion;
+	}
 
-    if (prepareVisibility) {
-        this->prepared.visibleUnsigned16.clear();
-        this->prepared.visibleUnsigned32.clear();
-        this->prepared.visibleUnsigned16.resize(meshes.page_count());
-        this->prepared.visibleUnsigned32.resize(meshes.page_count());
-        this->prepared.transforms.clear();
-        this->prepared.transforms.reserve(frame.instances.size());
+	if (image.worldVersion != this->worldVersion && this->needsIndirect) {
+		this->upload(image.indirectBuffer, std::as_bytes(std::span(this->worldRanges)),
+			VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT);
+	}
 
-        for (std::size_t page = 0; page < meshes.page_count(); ++page) {
-            build_instances(this->prepared.unsigned16[page], frame.instanceVisibility,
-                this->prepared.visibleUnsigned16[page], this->prepared.transforms);
-            build_instances(this->prepared.unsigned32[page], frame.instanceVisibility,
-                this->prepared.visibleUnsigned32[page], this->prepared.transforms);
-        }
+	if (!image.pendingTransforms.empty()) {
+		const auto [first, end] = image.pendingTransforms;
+		const auto matrices = std::span(this->transforms).subspan(first, end - first);
+		this->upload(image.transformBuffer, std::as_bytes(matrices), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+			first * sizeof(Matrix4));
+		image.pendingTransforms = {};
+	}
 
-        this->prepared.visibilityRevision = frame.visibilityRevision;
-    }
-
-    if (updateWorld) {
-        target.worldUnsigned16.clear();
-        target.worldUnsigned32.clear();
-        target.worldUnsigned16Groups.clear();
-        target.worldUnsigned32Groups.clear();
-        target.worldUnsigned16.resize(meshes.page_count());
-        target.worldUnsigned32.resize(meshes.page_count());
-        target.worldUnsigned16Groups.resize(meshes.page_count());
-        target.worldUnsigned32Groups.resize(meshes.page_count());
-        target.worldDraws = false;
-
-        for (std::size_t index = 0; index < frame.instances.size(); ++index) {
-            const RenderInstance& instance = frame.instances[index];
-
-            if (!instance.worldSpace ||
-                (index < frame.instanceVisibility.size() && frame.instanceVisibility[index] == 0)) {
-                continue;
-            }
-
-            const VulkanMesh* mesh = meshes.find(instance.mesh);
-
-            if (!mesh) {
-                continue;
-            }
-
-            auto& pages = mesh->index_type() == VK_INDEX_TYPE_UINT16 ? target.worldUnsigned16 : target.worldUnsigned32;
-            VulkanDraw draw = mesh->draw(0, instance.section, instance.level);
-            draw.detailLevel = instance.level;
-            draw.material = instance.material;
-            pages[mesh->page()].push_back(draw);
-        }
-
-        for (const RenderSections& sections : frame.sections) {
-            const VulkanMesh* mesh = meshes.find(sections.mesh);
-
-            if (!mesh) {
-                continue;
-            }
-
-            auto& pages = mesh->index_type() == VK_INDEX_TYPE_UINT16 ? target.worldUnsigned16 : target.worldUnsigned32;
-            auto& draws = pages[mesh->page()];
-
-            for (std::size_t section = 0; section < sections.levels.size(); ++section) {
-                if ((sections.visibility & (std::uint16_t {1} << section)) == 0) {
-                    continue;
-                }
-
-                VulkanDraw draw = mesh->draw(0, section, sections.levels[section]);
-                draw.detailLevel = sections.levels[section];
-                draw.material = sections.material;
-                draws.push_back(draw);
-            }
-        }
-
-        std::vector<VkDrawIndexedIndirectCommand> indirectCommands;
-
-        for (std::size_t page = 0; page < meshes.page_count(); ++page) {
-            build_groups(target.worldUnsigned16[page], target.worldUnsigned16Groups[page], indirectCommands);
-            build_groups(target.worldUnsigned32[page], target.worldUnsigned32Groups[page], indirectCommands);
-        }
+	image.visibleVersion = this->visibleVersion;
+	image.worldVersion = this->worldVersion;
 
 #ifdef NORTHREND_GPU_PROFILING
-        target.worldCommands = indirectCommands.size();
-        target.worldTriangles = 0;
-        target.worldDrawCalls = 0;
+	const auto rebuildEnd = std::chrono::steady_clock::now();
+	const double milliseconds = std::chrono::duration<double, std::milli>(rebuildEnd - rebuildStart).count();
 
-        for (const VkDrawIndexedIndirectCommand& command : indirectCommands) {
-            target.worldTriangles += static_cast<std::uint64_t>(command.indexCount) * command.instanceCount / 3;
-        }
-
-        for (std::size_t page = 0; page < meshes.page_count(); ++page) {
-            const std::size_t groupCount =
-                target.worldUnsigned16Groups[page].size() + target.worldUnsigned32Groups[page].size();
-            const std::size_t commandCount = target.worldUnsigned16[page].size() + target.worldUnsigned32[page].size();
-            target.worldDrawCalls += this->device.multi_draw_indirect() ? groupCount : commandCount;
-        }
+	if (const auto summary = rebuildTiming.record(milliseconds)) {
+		Timing::write("CPU draw batch rebuild", *summary);
+	}
 #endif
+	return true;
+}
 
-        const VkDeviceSize indirectSize = indirectCommands.size() * sizeof(VkDrawIndexedIndirectCommand);
+VulkanDrawBatch::IndexBatch& VulkanDrawBatch::index_batch(const VulkanMesh& mesh) noexcept {
+	return this->pages[mesh.page()][mesh.index_type() == VK_INDEX_TYPE_UINT16 ? 0 : 1];
+}
 
-        if (indirectSize != 0 && (!target.indirectBuffer || target.indirectBuffer->size() < indirectSize)) {
-            const VkDeviceSize byteCapacity =
-                capacity(target.indirectBuffer ? target.indirectBuffer->size() : 0, indirectSize);
-            target.indirectBuffer = std::make_unique<VulkanBuffer>(this->device, byteCapacity,
-                VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
-                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        }
+void VulkanDrawBatch::prepare_instances(const RenderFrame& frame, const VulkanMeshStore& meshes,
+	const VulkanMaterialStore& materials) {
+	this->pages.resize(meshes.page_count());
 
-        if (indirectSize != 0) {
-            const VulkanTransferSegment segment {
-                .data = std::as_bytes(std::span<const VkDrawIndexedIndirectCommand>(indirectCommands)),
-                .offset = 0
-            };
-            this->device.upload_buffer(target.indirectBuffer->handle(), 0, indirectSize, std::span(&segment, 1));
-            target.worldDraws = true;
-        }
+	for (auto& page : this->pages) {
+		for (auto& batch : page) {
+			batch.instances.clear();
+		}
+	}
 
-        target.sectionsRevision = frame.sectionsRevision;
-        target.worldInstanceRevision = frame.instancesRevision;
-        target.worldVisibilityRevision = frame.visibilityRevision;
-        target.worldMeshRevision = meshRevision;
-        target.worldInitialized = true;
-    }
+	this->hasWorldInstances = false;
 
-    if (updateTransformed) {
-        target.transformedDraws = !this->prepared.transforms.empty();
-        const VkDeviceSize required = this->prepared.transforms.size() * sizeof(Matrix4);
+	for (std::size_t index = 0; index < frame.instances.size(); ++index) {
+		const RenderInstance& instance = frame.instances[index];
+		const VulkanMesh* mesh = meshes.find(instance.mesh);
 
-        if (required != 0 && (!target.transformBuffer || target.transformBuffer->size() < required)) {
-            const VkDeviceSize byteCapacity =
-                capacity(target.transformBuffer ? target.transformBuffer->size() : 0, required);
-            target.transformBuffer = std::make_unique<VulkanBuffer>(this->device, byteCapacity,
-                VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        }
+		if (!mesh) {
+			continue;
+		}
 
-        if (required != 0) {
-            const VulkanTransferSegment segment {
-                .data = std::as_bytes(std::span<const Matrix4>(this->prepared.transforms)),
-                .offset = 0
-            };
-            this->device.upload_buffer(target.transformBuffer->handle(), 0, required, std::span(&segment, 1));
-        }
+		if (instance.worldSpace) {
+			this->hasWorldInstances = true;
+			continue;
+		}
 
-        target.instanceRevision = frame.instancesRevision;
-        target.visibilityRevision = frame.visibilityRevision;
-        target.transformedMeshRevision = meshRevision;
-        target.transformedInitialized = true;
-    }
+		VulkanDraw draw = mesh->draw(instance.section, instance.level);
+		draw.material = instance.material;
+		const MaterialProperties properties = materials.properties(instance.material);
+		this->index_batch(*mesh).instances.push_back(VulkanInstanceDraw {
+			.draw = draw,
+			.blendMode = properties.blendMode,
+			.visibilityIndex = index,
+			.doubleSided = (properties.flags & 0x4U) != 0
+		});
+	}
 
+	this->transforms.clear();
+	this->transforms.reserve(frame.instances.size());
+
+	for (auto& page : this->pages) {
+		for (auto& batch : page) {
+			sort_instances(batch.instances);
+
+			for (std::size_t first = 0; first < batch.instances.size();) {
+				auto& head = batch.instances[first];
+				std::size_t end = first + 1;
+
+				if (head.blendMode < 2) {
+					while (end < batch.instances.size()) {
+						const auto& next = batch.instances[end].draw;
+
+						if (next.material != head.draw.material || next.vertexOffset != head.draw.vertexOffset ||
+							next.firstIndex != head.draw.firstIndex || next.indexCount != head.draw.indexCount) {
+							break;
+						}
+
+						++end;
+					}
+				}
+
+				if (end - first > std::numeric_limits<std::uint32_t>::max() - this->transforms.size()) {
+					throw std::overflow_error("Vulkan draw batch exceeds the instance index range");
+				}
+
+				head.draw.firstInstance = static_cast<std::uint32_t>(this->transforms.size());
+				head.draw.instanceCount = static_cast<std::uint32_t>(end - first);
+
+				for (std::size_t i = first; i < end; ++i) {
+					this->transforms.push_back(frame.instances[batch.instances[i].visibilityIndex].transform);
+				}
+
+				first = end;
+			}
+		}
+	}
+}
+
+void VulkanDrawBatch::prepare_world(const RenderFrame& frame, const VulkanMeshStore& meshes) {
+	for (auto& page : this->pages) {
+		for (auto& batch : page) {
+			batch.world.clear();
+		}
+	}
+	if (this->hasWorldInstances) {
+		for (std::size_t index = 0; index < frame.instances.size(); ++index) {
+			const RenderInstance& instance = frame.instances[index];
+
+			if (!instance.worldSpace ||
+				(index < frame.instanceVisibility.size() && frame.instanceVisibility[index] == 0)) {
+				continue;
+			}
+
+			const VulkanMesh* mesh = meshes.find(instance.mesh);
+
+			if (!mesh) {
+				continue;
+			}
+
+			VulkanDraw draw = mesh->draw(instance.section, instance.level);
+			draw.detailLevel = instance.level;
+			draw.material = instance.material;
+			this->index_batch(*mesh).world.push_back(draw);
+		}
+	}
+
+	for (const RenderSections& sections : frame.sections) {
+		const VulkanMesh* mesh = meshes.find(sections.mesh);
+
+		if (!mesh) {
+			continue;
+		}
+
+		auto& draws = this->index_batch(*mesh).world;
+
+		for (std::size_t section = 0; section < sections.levels.size(); ++section) {
+			if ((sections.visibility & (std::uint16_t {1} << section)) == 0) {
+				continue;
+			}
+
+			VulkanDraw draw = mesh->draw(section, sections.levels[section]);
+			draw.detailLevel = sections.levels[section];
+			draw.material = sections.material;
+			draws.push_back(draw);
+		}
+	}
+
+	this->worldRanges.clear();
+	this->needsIndirect = false;
 #ifdef NORTHREND_GPU_PROFILING
-    const auto rebuildEnd = std::chrono::steady_clock::now();
-    const double milliseconds = std::chrono::duration<double, std::milli>(rebuildEnd - rebuildStart).count();
-
-    if (const auto summary = rebuildTiming.record(milliseconds)) {
-        Timing::write(std::cout, "CPU draw batch rebuild", *summary);
-    }
+	this->worldDrawCalls = 0;
+	this->worldTriangles = 0;
+#endif
+	for (auto& page : this->pages) {
+		for (auto& batch : page) {
+			batch.groups.clear();
+			build_groups(batch.world, batch.groups, this->worldRanges);
+			for (const auto& group : batch.groups) {
+				const bool indirect = this->device.multi_draw_indirect() && group.commandCount > DirectRangeLimit;
+				this->needsIndirect |= indirect;
+#ifdef NORTHREND_GPU_PROFILING
+				this->worldDrawCalls += indirect ? 1 : group.commandCount;
+#endif
+			}
+		}
+	}
+#ifdef NORTHREND_GPU_PROFILING
+	for (const auto& command : this->worldRanges) {
+		this->worldTriangles += static_cast<std::uint64_t>(command.indexCount) * command.instanceCount / 3;
+	}
 #endif
 }
 
-bool VulkanDrawBatch::has_world(const std::size_t imageIndex) const noexcept {
-    return this->stores[imageIndex].worldDraws;
-}
-
-bool VulkanDrawBatch::has_transformed(const std::size_t imageIndex) const noexcept {
-    return this->stores[imageIndex].transformedDraws;
+void VulkanDrawBatch::upload(std::unique_ptr<VulkanBuffer>& buffer, std::span<const std::byte> bytes,
+	VkBufferUsageFlags usage, VkDeviceSize offset) {
+	if (bytes.empty()) {
+		return;
+	}
+	const auto required = offset + bytes.size();
+	if (!buffer || buffer->size() < required) {
+		const VkDeviceSize size = capacity(buffer ? buffer->size() : 0, required);
+		buffer = std::make_unique<VulkanBuffer>(this->device, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT | usage,
+			VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, true);
+	}
+	// The acquired image's fence has completed, and queue submission makes coherent host writes visible.
+	if (void* mapped = buffer->mapped_data()) {
+		std::memcpy(static_cast<std::byte*>(mapped) + offset, bytes.data(), bytes.size());
+		return;
+	}
+	const VulkanTransferSegment segment {.data = bytes, .offset = 0};
+	this->device.upload_buffer(buffer->handle(), offset, bytes.size(), std::span(&segment, 1));
 }
 
 void VulkanDrawBatch::draw_world(const VkCommandBuffer commandBuffer, const std::size_t imageIndex,
-    const VulkanMeshStore& meshes, const VulkanMaterialStore& materials,
-    const VkPipelineLayout pipelineLayout) const noexcept {
-    const Store& source = this->stores[imageIndex];
+	const VulkanMeshStore& meshes, const VulkanMaterialStore& materials,
+	const VulkanMeshPipeline& pipeline) const noexcept {
+	if (this->worldRanges.empty()) {
+		return;
+	}
+	const ImageBuffers& source = this->images[imageIndex];
 
 #ifdef NORTHREND_GPU_PROFILING
-    static Interval drawInterval;
+	static Interval drawInterval;
 
-    if (drawInterval.elapsed()) {
-        std::cout << "Draw: calls=" << source.worldDrawCalls << " commands=" << source.worldCommands
-                  << " triangles=" << source.worldTriangles << '\n';
-    }
+	if (drawInterval.elapsed()) {
+		Log::info("Draw: calls=", this->worldDrawCalls, " commands=", this->worldRanges.size(),
+			" triangles=", this->worldTriangles);
+	}
 #endif
 
-    if (!source.worldDraws || !source.indirectBuffer) {
-        return;
-    }
+	WorldState state;
+	constexpr VkDeviceSize offset = 0;
 
-    constexpr VkDeviceSize offset = 0;
+	for (std::size_t page = 0; page < meshes.page_count(); ++page) {
+		const auto& unsigned16 = this->pages[page][0].groups;
+		const auto& unsigned32 = this->pages[page][1].groups;
 
-    for (std::size_t page = 0; page < meshes.page_count(); ++page) {
-        const auto& unsigned16 = source.worldUnsigned16[page];
-        const auto& unsigned32 = source.worldUnsigned32[page];
+		if (unsigned16.empty() && unsigned32.empty()) {
+			continue;
+		}
 
-        if (unsigned16.empty() && unsigned32.empty()) {
-            continue;
-        }
+		const VkBuffer meshBuffer = meshes.buffer(page);
+		vkCmdBindVertexBuffers(commandBuffer, 0, 1, &meshBuffer, &offset);
 
-        const VkBuffer meshBuffer = meshes.buffer(page);
-        vkCmdBindVertexBuffers(commandBuffer, 0, 1, &meshBuffer, &offset);
+		if (!unsigned16.empty()) {
+			vkCmdBindIndexBuffer(commandBuffer, meshBuffer, 0, VK_INDEX_TYPE_UINT16);
+			this->draw_world_groups(commandBuffer, unsigned16, source, materials, pipeline, state);
+		}
 
-        if (!unsigned16.empty()) {
-            vkCmdBindIndexBuffer(commandBuffer, meshBuffer, 0, VK_INDEX_TYPE_UINT16);
-            this->draw_world_groups(commandBuffer, source.worldUnsigned16Groups[page],
-                source.indirectBuffer->handle(), materials, pipelineLayout);
-        }
-
-        if (!unsigned32.empty()) {
-            vkCmdBindIndexBuffer(commandBuffer, meshBuffer, 0, VK_INDEX_TYPE_UINT32);
-            this->draw_world_groups(commandBuffer, source.worldUnsigned32Groups[page],
-                source.indirectBuffer->handle(), materials, pipelineLayout);
-        }
-    }
+		if (!unsigned32.empty()) {
+			vkCmdBindIndexBuffer(commandBuffer, meshBuffer, 0, VK_INDEX_TYPE_UINT32);
+			this->draw_world_groups(commandBuffer, unsigned32, source, materials, pipeline, state);
+		}
+	}
 }
 
 void VulkanDrawBatch::draw_transformed(const VkCommandBuffer commandBuffer, const std::size_t imageIndex,
-    const VulkanMeshStore& meshes, const VulkanMaterialStore& materials,
-    VulkanMeshPipeline& pipeline) const noexcept {
-    const Store& source = this->stores[imageIndex];
+	const VulkanMeshStore& meshes, const VulkanMaterialStore& materials, VulkanMeshPipeline& pipeline) const noexcept {
+	const ImageBuffers& source = this->images[imageIndex];
 
-    if (!source.transformedDraws || !source.transformBuffer) {
-        return;
-    }
+	if (this->transforms.empty()) {
+		return;
+	}
 
 #ifdef NORTHREND_GPU_PROFILING
-    static Interval transformedInterval;
+	static Interval transformedInterval;
 
-    if (transformedInterval.elapsed()) {
-        std::uint64_t calls = 0;
-        std::uint64_t triangles = 0;
-        std::uint64_t materialSwitches = 0;
-        std::uint64_t pipelineSwitches = 0;
-        std::uint64_t cullingSwitches = 0;
-        MaterialHandle activeMaterial;
-        std::uint32_t activePipeline = std::numeric_limits<std::uint32_t>::max();
-        bool activeDoubleSided = false;
+	if (transformedInterval.elapsed()) {
+		std::uint64_t calls = 0;
+		std::uint64_t triangles = 0;
+		std::uint64_t materialSwitches = 0;
+		std::uint64_t pipelineSwitches = 0;
+		std::uint64_t cullingSwitches = 0;
+		MaterialHandle activeMaterial;
+		std::uint32_t activePipeline = std::numeric_limits<std::uint32_t>::max();
+		bool activeDoubleSided = false;
 
-        for (std::size_t page = 0; page < meshes.page_count(); ++page) {
-            const std::vector<VulkanDraw>* groups[] {
-                &this->prepared.visibleUnsigned16[page], &this->prepared.visibleUnsigned32[page]
-            };
+		for (const auto& page : this->pages) {
+			for (const auto& batch : page) {
+				for (const VulkanDraw& draw : batch.visible) {
+					triangles += static_cast<std::uint64_t>(draw.indexCount) * draw.instanceCount / 3;
 
-            for (const std::vector<VulkanDraw>* group : groups) {
-                for (const VulkanDraw& draw : *group) {
-                    triangles += static_cast<std::uint64_t>(draw.indexCount) * draw.instanceCount / 3;
+					++calls;
 
-                    ++calls;
+					if (draw.material != activeMaterial) {
+						activeMaterial = draw.material;
+						++materialSwitches;
+					}
 
-                    if (draw.material != activeMaterial) {
-                        activeMaterial = draw.material;
-                        ++materialSwitches;
-                    }
+					const MaterialProperties properties = materials.properties(draw.material);
+					const bool doubleSided = (properties.flags & 0x4U) != 0;
+					const std::uint32_t pipeline = properties.blendMode;
 
-                    const MaterialProperties properties = materials.properties(draw.material);
-                    const bool doubleSided = (properties.flags & 0x4U) != 0;
-                    const std::uint32_t pipeline = properties.blendMode;
+					if (pipeline != activePipeline) {
+						activePipeline = pipeline;
+						++pipelineSwitches;
+					}
 
-                    if (pipeline != activePipeline) {
-                        activePipeline = pipeline;
-                        ++pipelineSwitches;
-                    }
+					if (doubleSided != activeDoubleSided) {
+						activeDoubleSided = doubleSided;
+						++cullingSwitches;
+					}
+				}
+			}
+		}
 
-                    if (doubleSided != activeDoubleSided) {
-                        activeDoubleSided = doubleSided;
-                        ++cullingSwitches;
-                    }
-                }
-            }
-        }
-
-        std::cout << "WMO draw: calls=" << calls << " triangles=" << triangles
-                  << " materials=" << materialSwitches << " pipelines=" << pipelineSwitches
-                  << " culling=" << cullingSwitches << '\n';
-    }
+		Log::info("WMO draw: calls=", calls, " triangles=", triangles, " materials=", materialSwitches,
+			" pipelines=", pipelineSwitches, " culling=", cullingSwitches);
+	}
 #endif
 
-    constexpr VkDeviceSize offsets[] {0, 0};
-    std::uint32_t activeBlendMode = std::numeric_limits<std::uint32_t>::max();
-    bool activeDoubleSided = false;
+	constexpr VkDeviceSize offsets[] {0, 0};
+	TransformedState state;
 
-    for (std::size_t page = 0; page < meshes.page_count(); ++page) {
-        const auto& unsigned16 = this->prepared.visibleUnsigned16[page];
-        const auto& unsigned32 = this->prepared.visibleUnsigned32[page];
+	for (std::size_t page = 0; page < meshes.page_count(); ++page) {
+		const auto& unsigned16 = this->pages[page][0].visible;
+		const auto& unsigned32 = this->pages[page][1].visible;
 
-        if (unsigned16.empty() && unsigned32.empty()) {
-            continue;
-        }
+		if (unsigned16.empty() && unsigned32.empty()) {
+			continue;
+		}
 
-        const VkBuffer vertexBuffers[] {meshes.buffer(page), source.transformBuffer->handle()};
-        vkCmdBindVertexBuffers(commandBuffer, 0, 2, vertexBuffers, offsets);
+		const VkBuffer vertexBuffers[] {meshes.buffer(page), source.transformBuffer->handle()};
+		vkCmdBindVertexBuffers(commandBuffer, 0, 2, vertexBuffers, offsets);
 
-        if (!unsigned16.empty()) {
-            vkCmdBindIndexBuffer(commandBuffer, vertexBuffers[0], 0, VK_INDEX_TYPE_UINT16);
+		if (!unsigned16.empty()) {
+			vkCmdBindIndexBuffer(commandBuffer, vertexBuffers[0], 0, VK_INDEX_TYPE_UINT16);
 
-            draw_transformed_group(
-                commandBuffer, imageIndex, unsigned16, materials, pipeline, activeBlendMode, activeDoubleSided);
-        }
+			draw_transformed_group(commandBuffer, unsigned16, materials, pipeline, state);
+		}
 
-        if (!unsigned32.empty()) {
-            vkCmdBindIndexBuffer(commandBuffer, vertexBuffers[0], 0, VK_INDEX_TYPE_UINT32);
-            draw_transformed_group(
-                commandBuffer, imageIndex, unsigned32, materials, pipeline, activeBlendMode, activeDoubleSided);
-        }
-    }
+		if (!unsigned32.empty()) {
+			vkCmdBindIndexBuffer(commandBuffer, vertexBuffers[0], 0, VK_INDEX_TYPE_UINT32);
+			draw_transformed_group(commandBuffer, unsigned32, materials, pipeline, state);
+		}
+	}
 }
 
 VkDeviceSize VulkanDrawBatch::capacity(const VkDeviceSize current, const VkDeviceSize required) {
-    VkDeviceSize result = current == 0 ? InitialCapacity : current;
+	VkDeviceSize result = current == 0 ? InitialCapacity : current;
 
-    while (result < required) {
-        if (result > std::numeric_limits<VkDeviceSize>::max() / 2) {
-            return required;
-        }
+	while (result < required) {
+		if (result > std::numeric_limits<VkDeviceSize>::max() / 2) {
+			return required;
+		}
 
-        result *= 2;
-    }
+		result *= 2;
+	}
 
-    return result;
+	return result;
 }
 
 void VulkanDrawBatch::build_groups(std::vector<VulkanDraw>& draws, std::vector<WorldGroup>& groups,
-    std::vector<VkDrawIndexedIndirectCommand>& commands) {
-    std::ranges::sort(draws, [](const VulkanDraw& left, const VulkanDraw& right) {
-        if (left.material.id() != right.material.id()) {
-            return left.material.id() < right.material.id();
-        }
+	std::vector<VkDrawIndexedIndirectCommand>& commands) {
+	std::ranges::sort(draws, [](const VulkanDraw& left, const VulkanDraw& right) {
+		return std::tie(left.detailLevel, left.material, left.vertexOffset, left.firstIndex) <
+			std::tie(right.detailLevel, right.material, right.vertexOffset, right.firstIndex);
+	});
 
-        return left.detailLevel < right.detailLevel;
-    });
+	for (const VulkanDraw& draw : draws) {
+		if (draw.indexCount == 0) {
+			continue;
+		}
 
-    for (const VulkanDraw& draw : draws) {
-        if (draw.indexCount == 0) {
-            continue;
-        }
+		if (commands.size() >= std::numeric_limits<std::uint32_t>::max()) {
+			throw std::overflow_error("Vulkan indirect draw count exceeds the supported range");
+		}
 
-        if (commands.size() >= std::numeric_limits<std::uint32_t>::max()) {
-            throw std::overflow_error("Vulkan indirect draw count exceeds the supported range");
-        }
+		if (groups.empty() || groups.back().material != draw.material ||
+			groups.back().detailLevel != draw.detailLevel) {
+			groups.push_back(WorldGroup {
+				.material = draw.material,
+				.firstCommand = static_cast<std::uint32_t>(commands.size()),
+				.commandCount = 0,
+				.detailLevel = static_cast<std::uint8_t>(draw.detailLevel)
+			});
+		} else {
+			auto& previous = commands.back();
+			if (draw.vertexOffset == previous.vertexOffset && draw.firstInstance == previous.firstInstance &&
+				draw.instanceCount == 1 && previous.instanceCount == 1 && previous.indexCount % 3 == 0 &&
+				static_cast<std::uint64_t>(previous.firstIndex) + previous.indexCount == draw.firstIndex &&
+				draw.indexCount <= std::numeric_limits<std::uint32_t>::max() - previous.indexCount) {
+				previous.indexCount += draw.indexCount;
+				continue;
+			}
+		}
 
-        if (groups.empty() || groups.back().material != draw.material ||
-            groups.back().detailLevel != draw.detailLevel) {
-            groups.push_back(WorldGroup {
-                .material = draw.material,
-                .firstCommand = static_cast<std::uint32_t>(commands.size()),
-                .commandCount = 0,
-                .detailLevel = static_cast<std::uint8_t>(draw.detailLevel)
-            });
-        }
-
-        commands.push_back(VkDrawIndexedIndirectCommand {
-            .indexCount = draw.indexCount,
-            .instanceCount = draw.instanceCount,
-            .firstIndex = draw.firstIndex,
-            .vertexOffset = draw.vertexOffset,
-            .firstInstance = draw.firstInstance
-        });
-        ++groups.back().commandCount;
-    }
+		commands.push_back(VkDrawIndexedIndirectCommand {
+			.indexCount = draw.indexCount,
+			.instanceCount = draw.instanceCount,
+			.firstIndex = draw.firstIndex,
+			.vertexOffset = draw.vertexOffset,
+			.firstInstance = draw.firstInstance
+		});
+		++groups.back().commandCount;
+	}
 }
 
 void VulkanDrawBatch::sort_instances(std::vector<VulkanInstanceDraw>& instances) {
-    std::stable_sort(instances.begin(), instances.end(), [](const VulkanInstanceDraw& left,
-                                                            const VulkanInstanceDraw& right) {
-        const bool leftOpaque = left.blendMode < 2;
-        const bool rightOpaque = right.blendMode < 2;
+	std::stable_sort(instances.begin(), instances.end(),
+		[](const VulkanInstanceDraw& left, const VulkanInstanceDraw& right) {
+			const bool leftOpaque = left.blendMode < 2;
+			const bool rightOpaque = right.blendMode < 2;
 
-        if (leftOpaque != rightOpaque) {
-            return leftOpaque;
-        }
+			if (leftOpaque != rightOpaque) {
+				return leftOpaque;
+			}
 
-        if (!leftOpaque) {
-            return false;
-        }
+			if (!leftOpaque) {
+				return false;
+			}
 
-        return std::tie(left.blendMode, left.doubleSided, left.draw.material, left.draw.vertexOffset,
-                   left.draw.firstIndex, left.draw.indexCount, left.draw.detailLevel) <
-            std::tie(right.blendMode, right.doubleSided, right.draw.material, right.draw.vertexOffset,
-                right.draw.firstIndex, right.draw.indexCount, right.draw.detailLevel);
-    });
+			return std::tie(left.blendMode, left.doubleSided, left.draw.material, left.draw.vertexOffset,
+					   left.draw.firstIndex, left.draw.indexCount) < std::tie(right.blendMode, right.doubleSided,
+																		 right.draw.material, right.draw.vertexOffset,
+																		 right.draw.firstIndex, right.draw.indexCount);
+		});
 }
 
-void VulkanDrawBatch::build_instances(const std::vector<VulkanInstanceDraw>& instances,
-    const std::span<const std::uint8_t> visibility, std::vector<VulkanDraw>& draws,
-    std::vector<Matrix4>& transforms) {
-    draws.clear();
-
-    for (const VulkanInstanceDraw& instance : instances) {
-        if (instance.visibilityIndex < visibility.size() && visibility[instance.visibilityIndex] == 0) {
-            continue;
-        }
-
-        if (transforms.size() >= std::numeric_limits<std::uint32_t>::max()) {
-            throw std::overflow_error("Vulkan draw batch exceeds the instance index range");
-        }
-
-        const std::uint32_t firstInstance = static_cast<std::uint32_t>(transforms.size());
-        transforms.push_back(instance.transform);
-        const VulkanDraw& source = instance.draw;
-        const bool instanced = instance.blendMode < 2 && !draws.empty() && draws.back().material == source.material &&
-            draws.back().vertexOffset == source.vertexOffset && draws.back().firstIndex == source.firstIndex &&
-            draws.back().indexCount == source.indexCount && draws.back().detailLevel == source.detailLevel &&
-            draws.back().firstInstance + draws.back().instanceCount == firstInstance &&
-            draws.back().instanceCount != std::numeric_limits<std::uint32_t>::max();
-
-        if (instanced) {
-            ++draws.back().instanceCount;
-            continue;
-        }
-
-        VulkanDraw draw = source;
-        draw.firstInstance = firstInstance;
-        draw.instanceCount = 1;
-        draws.push_back(draw);
-    }
+void VulkanDrawBatch::TransformRange::include(std::size_t begin, std::size_t limit) noexcept {
+	this->first = std::min(this->first, begin);
+	this->end = std::max(this->end, limit);
 }
 
-void VulkanDrawBatch::draw_world_groups(const VkCommandBuffer commandBuffer,
-    const std::vector<WorldGroup>& groups, const VkBuffer indirectBuffer, const VulkanMaterialStore& materials,
-    const VkPipelineLayout pipelineLayout) const noexcept {
-    static constexpr std::array<float, 3> TextureMipBias {0.0F, 0.75F, 1.5F};
-    static constexpr std::array<float, 3> AlphaMipBias {0.0F, 1.0F, 2.0F};
-    static constexpr std::uint32_t CommandStride = sizeof(VkDrawIndexedIndirectCommand);
-
-    for (const WorldGroup& group : groups) {
-        const std::size_t level = std::min<std::size_t>(group.detailLevel, TextureMipBias.size() - 1);
-        const std::array<float, 2> detail {TextureMipBias[level], AlphaMipBias[level]};
-        vkCmdPushConstants(commandBuffer, pipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(detail), detail.data());
-        materials.bind(commandBuffer, pipelineLayout, group.material);
-        VkDeviceSize offset = static_cast<VkDeviceSize>(group.firstCommand) * CommandStride;
-
-        if (this->device.multi_draw_indirect()) {
-            vkCmdDrawIndexedIndirect(commandBuffer, indirectBuffer, offset, group.commandCount, CommandStride);
-            continue;
-        }
-
-        for (std::uint32_t command = 0; command < group.commandCount; ++command) {
-            vkCmdDrawIndexedIndirect(commandBuffer, indirectBuffer, offset, 1, CommandStride);
-            offset += CommandStride;
-        }
-    }
+void VulkanDrawBatch::build_instances(const std::vector<VulkanInstanceDraw>& instances, const RenderFrame& frame,
+	const std::span<const std::uint8_t> occlusionVisibility, std::vector<VulkanDraw>& draws,
+	std::vector<Matrix4>& transforms, TransformRange& changed) {
+	draws.clear();
+	for (std::size_t first = 0; first < instances.size();) {
+		const auto& head = instances[first];
+		const auto end = first + head.draw.instanceCount;
+		VulkanDraw draw = head.draw;
+		draw.instanceCount = 0;
+		for (std::size_t i = first; i < end; ++i) {
+			const auto index = instances[i].visibilityIndex;
+			if ((index < frame.instanceVisibility.size() && frame.instanceVisibility[index] == 0) ||
+				(index < occlusionVisibility.size() && occlusionVisibility[index] == 0)) {
+				continue;
+			}
+			if (head.draw.instanceCount > 1) {
+				const auto slot = draw.firstInstance + draw.instanceCount;
+				const auto& transform = frame.instances[index].transform;
+				if (std::memcmp(&transforms[slot], &transform, sizeof(Matrix4)) != 0) {
+					transforms[slot] = transform;
+					changed.include(slot, static_cast<std::size_t>(slot) + 1);
+				}
+			}
+			++draw.instanceCount;
+		}
+		first = end;
+		if (draw.instanceCount == 0) {
+			continue;
+		}
+		// Two adjacent opaque ranges with the same placement produce the same ordered triangle list as one draw.
+		if (head.blendMode < 2 && draw.instanceCount == 1 && !draws.empty()) {
+			auto& previous = draws.back();
+			if (previous.instanceCount == 1 && previous.material == draw.material &&
+				previous.vertexOffset == draw.vertexOffset && previous.indexCount % 3 == 0 &&
+				static_cast<std::uint64_t>(previous.firstIndex) + previous.indexCount == draw.firstIndex &&
+				draw.indexCount <= std::numeric_limits<std::uint32_t>::max() - previous.indexCount &&
+				std::memcmp(&transforms[previous.firstInstance], &transforms[draw.firstInstance], sizeof(Matrix4)) ==
+					0) {
+				previous.indexCount += draw.indexCount;
+				continue;
+			}
+		}
+		draws.push_back(draw);
+	}
 }
 
-void VulkanDrawBatch::draw_transformed_group(const VkCommandBuffer commandBuffer, const std::size_t imageIndex,
-    const std::vector<VulkanDraw>& draws, const VulkanMaterialStore& materials, VulkanMeshPipeline& pipeline,
-    std::uint32_t& activeBlendMode, bool& activeDoubleSided) noexcept {
-    const VkPipelineLayout pipelineLayout = pipeline.pipeline_layout();
+void VulkanDrawBatch::draw_world_groups(const VkCommandBuffer commandBuffer, const std::vector<WorldGroup>& groups,
+	const ImageBuffers& source, const VulkanMaterialStore& materials, const VulkanMeshPipeline& pipeline,
+	WorldState& state) const noexcept {
+	const VkPipelineLayout pipelineLayout = pipeline.pipeline_layout();
+	static constexpr std::array<float, 3> TextureMipBias {0.0F, 0.75F, 1.5F};
+	static constexpr std::uint32_t CommandStride = sizeof(VkDrawIndexedIndirectCommand);
 
-    for (const VulkanDraw& draw : draws) {
-        const MaterialProperties properties = materials.properties(draw.material);
-        const bool doubleSided = (properties.flags & 0x4U) != 0;
+	for (const WorldGroup& group : groups) {
+		const std::size_t level = std::min<std::size_t>(group.detailLevel, TextureMipBias.size() - 1);
+		const bool usePreblend = level != 0;
+		if (state.level != level) {
+			if (!state.level || (*state.level != 0) != usePreblend) {
+				pipeline.bind_world(commandBuffer, usePreblend);
+			}
+			vkCmdPushConstants(commandBuffer, pipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(float),
+				&TextureMipBias[level]);
+			state.level = level;
+		}
+		if (state.material != group.material) {
+			materials.bind(commandBuffer, pipelineLayout, group.material);
+			state.material = group.material;
+		}
+		if (this->device.multi_draw_indirect() && group.commandCount > DirectRangeLimit) {
+			const VkDeviceSize offset = static_cast<VkDeviceSize>(group.firstCommand) * CommandStride;
+			vkCmdDrawIndexedIndirect(commandBuffer, source.indirectBuffer->handle(), offset, group.commandCount,
+				CommandStride);
+			continue;
+		}
 
-        if (properties.blendMode != activeBlendMode) {
-            pipeline.bind_transformed(commandBuffer, imageIndex, properties.blendMode, doubleSided);
-            activeBlendMode = properties.blendMode;
-            activeDoubleSided = doubleSided;
-        } else if (doubleSided != activeDoubleSided) {
-            if (pipeline.dynamic_culling()) {
-                pipeline.set_double_sided(commandBuffer, doubleSided);
-            } else {
-                pipeline.bind_transformed(commandBuffer, imageIndex, properties.blendMode, doubleSided);
-            }
-
-            activeDoubleSided = doubleSided;
-        }
-
-        const VulkanMaterialConstants constants {
-            .shader = properties.shader,
-            .blendMode = properties.blendMode,
-            .flags = properties.flags,
-            .textureCount = properties.textureCount
-        };
-        vkCmdPushConstants(
-            commandBuffer, pipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
-        materials.bind(commandBuffer, pipelineLayout, draw.material);
-        vkCmdDrawIndexed(commandBuffer, draw.indexCount, draw.instanceCount, draw.firstIndex, draw.vertexOffset,
-            draw.firstInstance);
-    }
+		for (std::uint32_t command = 0; command < group.commandCount; ++command) {
+			const auto& draw = this->worldRanges[group.firstCommand + command];
+			vkCmdDrawIndexed(commandBuffer, draw.indexCount, draw.instanceCount, draw.firstIndex, draw.vertexOffset,
+				draw.firstInstance);
+		}
+	}
 }
 
+void VulkanDrawBatch::draw_transformed_group(const VkCommandBuffer commandBuffer, const std::vector<VulkanDraw>& draws,
+	const VulkanMaterialStore& materials, VulkanMeshPipeline& pipeline, TransformedState& state) noexcept {
+	const VkPipelineLayout pipelineLayout = pipeline.pipeline_layout();
+
+	for (const VulkanDraw& draw : draws) {
+		if (draw.material != state.material || !state.properties) {
+			const auto properties = materials.properties(draw.material);
+			if (state.properties != properties) {
+				const bool doubleSided = (properties.flags & 0x4U) != 0;
+				if (!state.properties || state.properties->blendMode != properties.blendMode) {
+					pipeline.bind_transformed(commandBuffer, properties.blendMode, doubleSided);
+				} else if (((state.properties->flags ^ properties.flags) & 0x4U) != 0) {
+					if (pipeline.dynamic_culling()) {
+						pipeline.set_double_sided(commandBuffer, doubleSided);
+					} else {
+						pipeline.bind_transformed(commandBuffer, properties.blendMode, doubleSided);
+					}
+				}
+				vkCmdPushConstants(commandBuffer, pipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(properties),
+					&properties);
+				state.properties = properties;
+			}
+			materials.bind(commandBuffer, pipelineLayout, draw.material);
+			state.material = draw.material;
+		}
+		vkCmdDrawIndexed(commandBuffer, draw.indexCount, draw.instanceCount, draw.firstIndex, draw.vertexOffset,
+			draw.firstInstance);
+	}
+}
 }

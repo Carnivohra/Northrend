@@ -3,7 +3,7 @@
 namespace Northrend {
 
 struct AndroidWindowHandle {
-    void* window;
+	void* window;
 };
 
 }

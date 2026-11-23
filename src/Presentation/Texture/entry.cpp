@@ -5,6 +5,6 @@
 namespace Northrend {
 
 PresentationTextureEntry::PresentationTextureEntry(AssetRequest request, const TextureHandle texture) noexcept :
-    request(std::move(request)), texture(texture) {}
+	request(std::move(request)), texture(texture) {}
 
 }

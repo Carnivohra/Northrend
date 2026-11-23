@@ -10,19 +10,19 @@ class MapObjectState;
 
 class MapObjectHandle final {
 public:
-    MapObjectHandle() noexcept = default;
+	MapObjectHandle() noexcept = default;
 
-    [[nodiscard]] bool valid() const noexcept;
-    [[nodiscard]] bool ready() const noexcept;
-    [[nodiscard]] std::string_view asset() const noexcept;
-    [[nodiscard]] std::shared_ptr<const MapObjectAsset> data() const;
+	[[nodiscard]] bool valid() const noexcept;
+	[[nodiscard]] bool ready() const noexcept;
+	[[nodiscard]] std::string_view asset() const noexcept;
+	[[nodiscard]] std::shared_ptr<const MapObjectAsset> data() const;
 
 private:
-    friend class MapObjectLoader;
+	friend class MapObjectLoader;
 
-    explicit MapObjectHandle(std::shared_ptr<MapObjectState> state) noexcept;
+	explicit MapObjectHandle(std::shared_ptr<MapObjectState> state) noexcept;
 
-    std::shared_ptr<MapObjectState> state;
+	std::shared_ptr<MapObjectState> state;
 };
 
 }

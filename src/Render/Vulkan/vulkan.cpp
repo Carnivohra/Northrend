@@ -17,71 +17,71 @@
 namespace Northrend {
 
 VulkanRenderer::VulkanRenderer(const Window& window) {
-    constexpr VkClearColorValue ClearColor {.float32 = {0.015F, 0.035F, 0.080F, 1.000F}};
-    const NativeWindowHandle nativeHandle = window.native_handle();
-    const char* platformExtension = VulkanPlatform::surface_extension(nativeHandle);
+	constexpr VkClearColorValue ClearColor {.float32 = {0.015F, 0.035F, 0.080F, 1.000F}};
+	const NativeWindowHandle nativeHandle = window.native_handle();
+	const char* platformExtension = VulkanPlatform::surface_extension(nativeHandle);
 
-    this->instance = std::make_unique<VulkanInstance>(platformExtension);
-    this->surface = std::make_unique<VulkanSurface>(*this->instance, nativeHandle);
-    this->device = std::make_unique<VulkanDevice>(this->instance->handle(), this->surface->handle());
-    this->meshes = std::make_unique<VulkanMeshStore>(*this->device);
-    this->textures = std::make_unique<VulkanTextureStore>(*this->device);
-    this->materials = std::make_unique<VulkanMaterialStore>(*this->device, *this->textures);
-    this->swapchain = std::make_unique<VulkanSwapchain>(
-        *this->device, *this->meshes, *this->materials, *this->textures, this->surface->handle(), window, ClearColor);
+	this->instance = std::make_unique<VulkanInstance>(platformExtension);
+	this->surface = std::make_unique<VulkanSurface>(*this->instance, nativeHandle);
+	this->device = std::make_unique<VulkanDevice>(this->instance->handle(), this->surface->handle());
+	this->meshes = std::make_unique<VulkanMeshStore>(*this->device);
+	this->textures = std::make_unique<VulkanTextureStore>(*this->device);
+	this->materials = std::make_unique<VulkanMaterialStore>(*this->device, *this->textures);
+	this->swapchain = std::make_unique<VulkanSwapchain>(*this->device, *this->meshes, *this->materials, *this->textures,
+		this->surface->handle(), window, ClearColor);
 }
 
 VulkanRenderer::~VulkanRenderer() = default;
 
 void VulkanRenderer::store_mesh(const MeshHandle handle, const MeshData& data) {
-    this->meshes->store(handle, data);
+	this->meshes->store(handle, data);
 }
 
 void VulkanRenderer::remove_mesh(const MeshHandle handle) {
-    this->meshes->erase(handle, this->swapchain->retirement_serial());
+	this->meshes->erase(handle, this->swapchain->retirement_serial());
 }
 
 void VulkanRenderer::store_material(const MaterialHandle handle, const MaterialData& data) {
-    this->materials->store(handle, data);
+	this->materials->store(handle, data);
 }
 
 void VulkanRenderer::remove_material(const MaterialHandle handle) {
-    this->materials->erase(handle, this->swapchain->retirement_serial());
+	this->materials->erase(handle, this->swapchain->retirement_serial());
 }
 
 void VulkanRenderer::store_texture(const TextureHandle handle, const TextureData& data) {
-    this->textures->store(handle, data);
+	this->textures->store(handle, data);
 }
 
 void VulkanRenderer::store_texture(const TextureHandle handle, const TextureBlendData& data) {
-    this->swapchain->store_texture(handle, data);
+	this->swapchain->store_texture(handle, data);
 }
 
 bool VulkanRenderer::texture_ready(const TextureHandle handle) const noexcept {
-    return this->swapchain->texture_ready(handle);
+	return this->swapchain->texture_ready(handle);
 }
 
 void VulkanRenderer::remove_texture(const TextureHandle handle) {
-    this->swapchain->cancel_texture(handle);
-    this->textures->erase(handle, this->swapchain->retirement_serial());
+	this->swapchain->cancel_texture(handle);
+	this->textures->erase(handle, this->swapchain->retirement_serial());
 }
 
 void VulkanRenderer::remove_textures(const std::span<const TextureHandle> handles) {
-    for (const TextureHandle handle : handles) {
-        this->swapchain->cancel_texture(handle);
-    }
+	for (const TextureHandle handle : handles) {
+		this->swapchain->cancel_texture(handle);
+	}
 
-    this->textures->erase(handles, this->swapchain->retirement_serial());
+	this->textures->erase(handles, this->swapchain->retirement_serial());
 }
 
 void VulkanRenderer::frame(const RenderFrame& frame) {
-    this->swapchain->render(frame);
+	this->swapchain->render(frame);
 }
 
 void VulkanRenderer::suspend() noexcept {
-    if (this->swapchain) {
-        this->swapchain->suspend();
-    }
+	if (this->swapchain) {
+		this->swapchain->suspend();
+	}
 }
 
 }

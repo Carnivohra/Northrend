@@ -5,7 +5,7 @@
 namespace Northrend::VulkanPlatform {
 
 const char* surface_extension(const NativeWindowHandle&) {
-    return VK_KHR_ANDROID_SURFACE_EXTENSION_NAME;
+	return VK_KHR_ANDROID_SURFACE_EXTENSION_NAME;
 }
 
 }

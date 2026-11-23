@@ -7,7 +7,7 @@
 namespace Northrend {
 
 struct AssetPlan final {
-    std::vector<AssetMount> mounts;
+	std::vector<AssetMount> mounts;
 };
 
 }

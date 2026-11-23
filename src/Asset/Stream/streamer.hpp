@@ -4,6 +4,7 @@
 #include "Asset/Stream/request.hpp"
 #include "Asset/id.hpp"
 
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -18,29 +19,32 @@ class Work;
 
 class AssetStreamer final {
 public:
-    AssetStreamer(AssetStore& store, ThreadPool& pool) noexcept;
-    ~AssetStreamer();
+	AssetStreamer(AssetStore& store, ThreadPool& pool) noexcept;
+	~AssetStreamer();
 
-    AssetStreamer(const AssetStreamer&) = delete;
-    AssetStreamer& operator=(const AssetStreamer&) = delete;
-    AssetStreamer(AssetStreamer&&) = delete;
-    AssetStreamer& operator=(AssetStreamer&&) = delete;
+	AssetStreamer(const AssetStreamer&) = delete;
+	AssetStreamer& operator=(const AssetStreamer&) = delete;
+	AssetStreamer(AssetStreamer&&) = delete;
+	AssetStreamer& operator=(AssetStreamer&&) = delete;
 
-    [[nodiscard]] AssetRequest request(AssetId asset, AssetPriority priority = AssetPriority::normal);
+	[[nodiscard]] AssetRequest request(AssetId asset, AssetPriority priority = AssetPriority::normal);
 
-    void tick() noexcept;
-    void stop() noexcept;
+	void tick() noexcept;
+	void stop() noexcept;
 
 private:
-    void load(const std::shared_ptr<AssetState>& state) noexcept;
-    void prune() noexcept;
+	void load(const std::shared_ptr<AssetState>& state) noexcept;
+	struct Entry final {
+		std::weak_ptr<AssetState> state;
+		std::shared_ptr<Work> work;
+	};
 
-    AssetStore& store;
-    ThreadPool& pool;
-    mutable std::mutex mutex;
-    std::unordered_map<std::string, std::weak_ptr<AssetState>> active;
-    std::unordered_map<std::string, std::shared_ptr<Work>> work;
-    bool stopping = false;
+	AssetStore& store;
+	ThreadPool& pool;
+	std::mutex mutex;
+	std::unordered_map<std::string, Entry> active;
+	std::chrono::steady_clock::time_point nextPrune {};
+	bool stopping = false;
 };
 
 }

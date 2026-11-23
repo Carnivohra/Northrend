@@ -14,16 +14,16 @@ class MapObjectAsset;
 
 class PresentationMapObjectModel final {
 public:
-    explicit PresentationMapObjectModel(const MapObjectAsset& object);
+	explicit PresentationMapObjectModel(const MapObjectAsset& object);
 
-    [[nodiscard]] const PresentationMapObjectGeometry& geometry() const noexcept;
-    [[nodiscard]] std::span<const PresentationMapObjectMaterial> materials() const noexcept;
+	[[nodiscard]] const PresentationMapObjectGeometry& geometry() const noexcept;
+	[[nodiscard]] std::span<const PresentationMapObjectMaterial> materials() const noexcept;
 
 private:
-    [[nodiscard]] static std::optional<AssetId> texture(std::string_view path);
+	[[nodiscard]] static std::optional<AssetId> texture(std::string_view path);
 
-    PresentationMapObjectGeometry modelGeometry;
-    std::vector<PresentationMapObjectMaterial> modelMaterials;
+	PresentationMapObjectGeometry modelGeometry;
+	std::vector<PresentationMapObjectMaterial> modelMaterials;
 };
 
 }

@@ -7,9 +7,28 @@ if(NORTHREND_BENCHMARK)
       NORTHREND_BENCHMARK)
 endif()
 
+if(NORTHREND_BENCHMARK_DISABLE_WMO)
+  target_compile_definitions(Northrend
+    PRIVATE
+      NORTHREND_BENCHMARK_DISABLE_WMO)
+endif()
+
+if(NORTHREND_BENCHMARK_DISABLE_HZB)
+  target_compile_definitions(Northrend
+    PRIVATE
+      NORTHREND_BENCHMARK_DISABLE_HZB)
+endif()
+
+if(NORTHREND_BENCHMARK_DISABLE_OCCLUSION)
+  target_compile_definitions(Northrend
+    PRIVATE
+      NORTHREND_BENCHMARK_DISABLE_OCCLUSION)
+endif()
+
 target_sources(Northrend
   PRIVATE
     App/app.cpp
+    Asset/bytes.hpp
     Asset/Chunk/reader.cpp
     Asset/Format/adt.cpp
     Asset/Format/blp.cpp
@@ -40,6 +59,7 @@ target_sources(Northrend
     Math/Glm/matrix.hpp
     Math/matrix.cpp
     Presentation/Map/map.cpp
+    Presentation/Material/cache.cpp
     Presentation/Map/Object/geometry.cpp
     Presentation/Map/Object/instance.cpp
     Presentation/Map/Object/model.cpp
@@ -52,11 +72,8 @@ target_sources(Northrend
     Presentation/Texture/entry.cpp
     Render/camera.cpp
     Render/frustum.cpp
-    Render/Material/allocator.cpp
     Render/Material/data.cpp
     Render/Mesh/data.cpp
-    Render/Mesh/allocator.cpp
-    Render/Texture/allocator.cpp
     Render/Texture/blend.cpp
     Render/Texture/data.cpp
     Render/scene.cpp
@@ -147,6 +164,7 @@ target_sources(Northrend
       Math/quaternion.hpp
       Math/vector.hpp
       Presentation/Map/map.hpp
+      Presentation/Material/cache.hpp
       Presentation/Map/Object/geometry.hpp
       Presentation/Map/Object/instance.hpp
       Presentation/Map/Object/material.hpp
@@ -162,6 +180,10 @@ target_sources(Northrend
       Presentation/presentation.hpp
       Presentation/runtime.hpp
       Render/camera.hpp
+      Render/cluster.hpp
+      Render/Cluster/bounds.hpp
+      Render/Cluster/instance.hpp
+      Render/Cluster/member.hpp
       Render/frame.hpp
       Render/frustum.hpp
       Render/instance.hpp
@@ -171,6 +193,7 @@ target_sources(Northrend
       Render/Material/material.hpp
       Render/Mesh/data.hpp
       Render/Mesh/level.hpp
+      Render/allocator.hpp
       Render/Mesh/allocator.hpp
       Render/Mesh/mesh.hpp
       Render/Mesh/vertex.hpp

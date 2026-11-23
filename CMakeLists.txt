@@ -6,6 +6,36 @@ option(NORTHREND_BENCHMARK
   "Enable deterministic engine benchmarks"
   OFF)
 
+option(NORTHREND_BENCHMARK_DISABLE_WMO
+  "Skip WMO draw commands during benchmark experiments"
+  OFF)
+
+option(NORTHREND_BENCHMARK_DISABLE_HZB
+  "Skip depth-pyramid dispatches during benchmark experiments"
+  OFF)
+
+option(NORTHREND_BENCHMARK_DISABLE_OCCLUSION
+  "Skip HZB cluster visibility dispatches during benchmark experiments"
+  OFF)
+
+if(NORTHREND_BENCHMARK_DISABLE_WMO AND
+   NOT NORTHREND_BENCHMARK)
+  message(FATAL_ERROR
+    "NORTHREND_BENCHMARK_DISABLE_WMO requires NORTHREND_BENCHMARK")
+endif()
+
+if(NORTHREND_BENCHMARK_DISABLE_HZB AND
+   NOT NORTHREND_BENCHMARK)
+  message(FATAL_ERROR
+    "NORTHREND_BENCHMARK_DISABLE_HZB requires NORTHREND_BENCHMARK")
+endif()
+
+if(NORTHREND_BENCHMARK_DISABLE_OCCLUSION AND
+   NOT NORTHREND_BENCHMARK)
+  message(FATAL_ERROR
+    "NORTHREND_BENCHMARK_DISABLE_OCCLUSION requires NORTHREND_BENCHMARK")
+endif()
+
 # Select platform integrations
 
 # Platform profiles establish defaults before optional dependencies are loaded.

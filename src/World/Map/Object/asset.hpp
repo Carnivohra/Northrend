@@ -11,14 +11,14 @@ namespace Northrend {
 
 class MapObjectAsset final {
 public:
-    MapObjectAsset(std::unique_ptr<Wmo> root, std::vector<WmoGroup> groups);
+	MapObjectAsset(std::unique_ptr<Wmo> root, std::vector<WmoGroup> groups);
 
-    [[nodiscard]] const Wmo& root() const noexcept;
-    [[nodiscard]] std::span<const WmoGroup> groups() const noexcept;
+	[[nodiscard]] const Wmo& root() const noexcept;
+	[[nodiscard]] std::span<const WmoGroup> groups() const noexcept;
 
 private:
-    std::unique_ptr<Wmo> rootData;
-    std::vector<WmoGroup> groupData;
+	std::unique_ptr<Wmo> rootData;
+	std::vector<WmoGroup> groupData;
 };
 
 }

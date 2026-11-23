@@ -6,28 +6,28 @@
 
 namespace Northrend {
 
-class TextureHandleAllocator;
+template <class Handle> class HandleAllocator;
 
 class TextureHandle final {
 public:
-    constexpr TextureHandle() noexcept = default;
+	constexpr TextureHandle() noexcept = default;
 
-    [[nodiscard]] constexpr std::uint64_t id() const noexcept {
-        return this->value;
-    }
+	[[nodiscard]] constexpr std::uint64_t id() const noexcept {
+		return this->value;
+	}
 
-    [[nodiscard]] constexpr explicit operator bool() const noexcept {
-        return this->value != 0;
-    }
+	[[nodiscard]] constexpr explicit operator bool() const noexcept {
+		return this->value != 0;
+	}
 
-    auto operator<=>(const TextureHandle&) const = default;
+	auto operator<=>(const TextureHandle&) const = default;
 
 private:
-    friend class TextureHandleAllocator;
+	friend class HandleAllocator<TextureHandle>;
 
-    explicit constexpr TextureHandle(const std::uint64_t value) noexcept : value(value) {}
+	explicit constexpr TextureHandle(const std::uint64_t value) noexcept : value(value) {}
 
-    std::uint64_t value = 0;
+	std::uint64_t value = 0;
 };
 
 static_assert(std::is_trivially_copyable_v<TextureHandle>);

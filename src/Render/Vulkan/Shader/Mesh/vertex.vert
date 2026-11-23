@@ -1,8 +1,7 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 
-layout(set = 0, binding = 0) uniform Camera {
-    mat4 viewProjection;
-} camera;
+#include "frame.glsl"
 
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
@@ -14,9 +13,7 @@ layout(location = 1) out vec3 worldNormal;
 
 void main() {
     gl_Position =
-        camera.viewProjection *
-        transform *
-        vec4(position, 1.0);
+        frame.viewProjection * (transform * vec4(position, 1.0));
 
     objectCoordinates = textureCoordinates;
     worldNormal = normalize(mat3(transform) * normal);

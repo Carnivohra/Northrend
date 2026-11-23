@@ -3,7 +3,7 @@
 namespace Northrend {
 
 struct UIKitWindowHandle {
-    void* window;
+	void* window;
 };
 
 }

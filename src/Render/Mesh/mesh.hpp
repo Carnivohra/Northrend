@@ -6,28 +6,28 @@
 
 namespace Northrend {
 
-class MeshHandleAllocator;
+template <class Handle> class HandleAllocator;
 
 class MeshHandle final {
 public:
-    constexpr MeshHandle() noexcept = default;
+	constexpr MeshHandle() noexcept = default;
 
-    [[nodiscard]] constexpr std::uint64_t id() const noexcept {
-        return this->value;
-    }
+	[[nodiscard]] constexpr std::uint64_t id() const noexcept {
+		return this->value;
+	}
 
-    [[nodiscard]] constexpr explicit operator bool() const noexcept {
-        return this->value != 0;
-    }
+	[[nodiscard]] constexpr explicit operator bool() const noexcept {
+		return this->value != 0;
+	}
 
-    auto operator<=>(const MeshHandle&) const = default;
+	auto operator<=>(const MeshHandle&) const = default;
 
 private:
-    friend class MeshHandleAllocator;
+	friend class HandleAllocator<MeshHandle>;
 
-    explicit constexpr MeshHandle(std::uint64_t value) noexcept : value(value) {}
+	explicit constexpr MeshHandle(std::uint64_t value) noexcept : value(value) {}
 
-    std::uint64_t value = 0;
+	std::uint64_t value = 0;
 };
 
 static_assert(std::is_trivially_copyable_v<MeshHandle>);

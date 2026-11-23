@@ -16,30 +16,30 @@ class ThreadPool;
 
 class SimulationRuntime final {
 public:
-    SimulationRuntime(PresentationExchange& presentationExchange, AssetSystem& assets, ThreadPool& threadPool) noexcept;
-    ~SimulationRuntime();
+	SimulationRuntime(PresentationExchange& presentationExchange, AssetSystem& assets, ThreadPool& threadPool) noexcept;
+	~SimulationRuntime();
 
-    SimulationRuntime(const SimulationRuntime&) = delete;
-    SimulationRuntime& operator=(const SimulationRuntime&) = delete;
-    SimulationRuntime(SimulationRuntime&&) = delete;
-    SimulationRuntime& operator=(SimulationRuntime&&) = delete;
+	SimulationRuntime(const SimulationRuntime&) = delete;
+	SimulationRuntime& operator=(const SimulationRuntime&) = delete;
+	SimulationRuntime(SimulationRuntime&&) = delete;
+	SimulationRuntime& operator=(SimulationRuntime&&) = delete;
 
-    void start();
-    void resume() noexcept;
-    void pause() noexcept;
-    void request_map(std::uint32_t map);
-    void tick();
-    void stop();
+	void start();
+	void resume() noexcept;
+	void pause() noexcept;
+	void request_map(std::uint32_t map);
+	void tick();
+	void stop();
 
 private:
-    static constexpr int TickRate = 128;
+	static constexpr int TickRate = 128;
 
-    void stop_without_rethrow() noexcept;
+	void stop_without_rethrow() noexcept;
 
-    PresentationExchange& presentationExchange;
-    MapExchange exchange;
-    MapLoader loader;
-    std::optional<TaskRunner<Simulation>> runner;
+	PresentationExchange& presentationExchange;
+	MapExchange exchange;
+	MapLoader loader;
+	std::optional<TaskRunner<Simulation>> runner;
 };
 
 }

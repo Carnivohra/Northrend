@@ -10,23 +10,23 @@ namespace Northrend {
 
 class Wtf final {
 public:
-    using Command = std::vector<std::string>;
-    using Commands = std::vector<Command>;
+	using Command = std::vector<std::string>;
+	using Commands = std::vector<Command>;
 
-    Wtf() = default;
-    explicit Wtf(const std::filesystem::path& path);
+	Wtf() = default;
+	explicit Wtf(const std::filesystem::path& path);
 
-    void load(const std::filesystem::path& path);
-    void save(const std::filesystem::path& path) const;
+	void load(const std::filesystem::path& path);
+	void save(const std::filesystem::path& path) const;
 
-    [[nodiscard]] Commands& commands() noexcept;
-    [[nodiscard]] const Commands& commands() const noexcept;
+	[[nodiscard]] Commands& commands() noexcept;
+	[[nodiscard]] const Commands& commands() const noexcept;
 
 private:
-    [[nodiscard]] static Command parse(std::string_view line);
-    static void write(std::ostream& stream, const Command& command);
+	[[nodiscard]] static Command parse(std::string_view line);
+	static void write(std::ostream& stream, const Command& command);
 
-    Commands content;
+	Commands content;
 };
 
 }

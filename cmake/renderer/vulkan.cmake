@@ -35,13 +35,14 @@ option(NORTHREND_GPU_PROFILING
 
 target_sources(Northrend
   PRIVATE
+    Render/Vulkan/uniform.cpp
+    Render/Vulkan/uniform.hpp
     Render/Vulkan/buffer.cpp
     Render/Vulkan/buffer.hpp
-    Render/Vulkan/Camera/buffer.hpp
-    Render/Vulkan/Camera/uniform.cpp
-    Render/Vulkan/Camera/uniform.hpp
     Render/Vulkan/commands.cpp
     Render/Vulkan/commands.hpp
+    Render/Vulkan/Depth/pyramid.cpp
+    Render/Vulkan/Depth/pyramid.hpp
     Render/Vulkan/depth.cpp
     Render/Vulkan/depth.hpp
     Render/Vulkan/device.cpp
@@ -54,10 +55,6 @@ target_sources(Northrend
     Render/Vulkan/frame.hpp
     Render/Vulkan/instance.cpp
     Render/Vulkan/instance.hpp
-    Render/Vulkan/Light/buffer.hpp
-    Render/Vulkan/Light/uniform.cpp
-    Render/Vulkan/Light/uniform.hpp
-    Render/Vulkan/Light/data.hpp
     Render/Vulkan/Material/store.cpp
     Render/Vulkan/Material/store.hpp
     Render/Vulkan/Mesh/arena.cpp
@@ -84,6 +81,9 @@ target_sources(Northrend
     Render/Vulkan/Texture/store.hpp
     Render/Vulkan/Texture/blend.cpp
     Render/Vulkan/Texture/blend.hpp
+    Render/Vulkan/Texture/allocation.hpp
+    Render/Vulkan/Texture/allocator.cpp
+    Render/Vulkan/Texture/allocator.hpp
     Render/Vulkan/Texture/texture.cpp
     Render/Vulkan/Texture/texture.hpp
     Render/Vulkan/transfer.cpp
@@ -91,11 +91,18 @@ target_sources(Northrend
     Render/Vulkan/Transfer/page.cpp
     Render/Vulkan/Transfer/page.hpp
     Render/Vulkan/Transfer/segment.hpp
+    Render/Vulkan/Visibility/pass.cpp
+    Render/Vulkan/Visibility/pass.hpp
     Render/Vulkan/Shader/Mesh/fragment.frag
     Render/Vulkan/Shader/Mesh/terrain.frag
     Render/Vulkan/Shader/Mesh/vertex.vert
+    Render/Vulkan/Shader/module.cpp
+    Render/Vulkan/Shader/module.hpp
+    Render/Vulkan/Shader/Mesh/frame.glsl
     Render/Vulkan/Shader/Mesh/world.vert
+    Render/Vulkan/Shader/Depth/pyramid.comp
     Render/Vulkan/Shader/Texture/blend.comp
+    Render/Vulkan/Shader/Visibility/cluster.comp
     Render/Vulkan/swapchain.cpp
     Render/Vulkan/swapchain.hpp
     Render/Vulkan/vulkan.cpp
@@ -117,6 +124,14 @@ if(NORTHREND_GPU_PROFILING)
       NORTHREND_GPU_PROFILING)
 endif()
 
+northrend_embed_spirv(
+  Render/Vulkan/Shader/Visibility/cluster.spv
+  ClusterVisibility
+  Visibility/cluster)
+northrend_embed_spirv(
+  Render/Vulkan/Shader/Depth/pyramid.spv
+  DepthPyramid
+  Depth/pyramid)
 northrend_embed_spirv(
   Render/Vulkan/Shader/Mesh/vertex.spv
   MeshVertex

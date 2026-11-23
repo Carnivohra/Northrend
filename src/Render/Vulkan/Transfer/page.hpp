@@ -16,22 +16,22 @@ class VulkanDevice;
 
 class VulkanTransferPage final {
 public:
-    VulkanTransferPage(VulkanDevice& device, VkDeviceSize capacity);
-    ~VulkanTransferPage();
+	VulkanTransferPage(VulkanDevice& device, VkDeviceSize capacity);
+	~VulkanTransferPage();
 
-    VulkanTransferPage(const VulkanTransferPage&) = delete;
-    VulkanTransferPage& operator=(const VulkanTransferPage&) = delete;
+	VulkanTransferPage(const VulkanTransferPage&) = delete;
+	VulkanTransferPage& operator=(const VulkanTransferPage&) = delete;
 
-    [[nodiscard]] std::optional<VkDeviceSize> allocate(VkDeviceSize size);
-    void release(VkDeviceSize offset, VkDeviceSize size) noexcept;
-    void write(std::span<const std::byte> data, VkDeviceSize offset);
-    [[nodiscard]] VkBuffer handle() const noexcept;
+	[[nodiscard]] std::optional<VkDeviceSize> allocate(VkDeviceSize size);
+	void release(VkDeviceSize offset, VkDeviceSize size) noexcept;
+	void write(std::span<const std::byte> data, VkDeviceSize offset);
+	[[nodiscard]] VkBuffer handle() const noexcept;
 
 private:
-    void merge_free_ranges() noexcept;
+	void merge_free_ranges() noexcept;
 
-    std::unique_ptr<VulkanBuffer> buffer;
-    std::vector<std::pair<VkDeviceSize, VkDeviceSize>> freeRanges;
+	std::unique_ptr<VulkanBuffer> buffer;
+	std::vector<std::pair<VkDeviceSize, VkDeviceSize>> freeRanges;
 };
 
 }

@@ -1,18 +1,17 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_nonuniform_qualifier : require
 
-layout(set = 1, binding = 0) uniform DirectionalLight {
-    vec4 directionAmbient;
-    vec4 colorIntensity;
-} light;
+layout(constant_id = 0) const uint preblended = 0;
 
-layout(set = 2, binding = 0) uniform sampler2D textures[64];
-layout(set = 2, binding = 1) uniform sampler2DArray alphaMaps;
-layout(set = 2, binding = 2) uniform sampler2DArray blendedTextures;
+#include "frame.glsl"
+
+layout(set = 1, binding = 0) uniform sampler2D textures[64];
+layout(set = 1, binding = 1) uniform sampler2DArray alphaMaps;
+layout(set = 1, binding = 2) uniform sampler2DArray blendedTextures;
 
 layout(push_constant) uniform TerrainDetail {
     float textureMipBias;
-    float alphaMipBias;
 } detail;
 
 layout(location = 0) in vec3 worldNormal;
@@ -24,12 +23,11 @@ layout(location = 0) out vec4 fragmentColor;
 void main() {
     const uint alphaLayer = terrainMaterial & 0xFF;
     const uint layerCount = ((terrainMaterial >> 8) & 0x3) + 1;
-    const uvec2 chunk = uvec2((terrainMaterial >> 10) & 0xF, (terrainMaterial >> 14) & 0xF);
     const vec2 tiledCoordinates = terrainCoordinates * 8.0;
     vec3 albedo;
 
-    if (detail.textureMipBias > 0.0) {
-        const uint chunkLayer = chunk.y * 16 + chunk.x;
+    if (preblended != 0) {
+        const uint chunkLayer = (terrainMaterial >> 10) & 0xFF;
         albedo = texture(blendedTextures, vec3(terrainCoordinates, float(chunkLayer)), detail.textureMipBias).rgb;
     } else {
         albedo = texture(textures[nonuniformEXT(terrainTextures.x)], tiledCoordinates).rgb;
@@ -51,7 +49,7 @@ void main() {
         }
     }
 
-    const float diffuse = max(dot(normalize(worldNormal), -light.directionAmbient.xyz), 0.0);
-    const float illumination = light.directionAmbient.w + diffuse * light.colorIntensity.w;
-    fragmentColor = vec4(albedo * light.colorIntensity.rgb * illumination, 1.0);
+    const float diffuse = max(dot(normalize(worldNormal), -frame.directionAmbient.xyz), 0.0);
+    const float illumination = frame.directionAmbient.w + diffuse * frame.colorIntensity.w;
+    fragmentColor = vec4(albedo * frame.colorIntensity.rgb * illumination, 1.0);
 }

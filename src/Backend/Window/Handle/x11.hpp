@@ -5,8 +5,8 @@
 namespace Northrend {
 
 struct X11WindowHandle {
-    void* display;
-    std::uint64_t window;
+	void* display;
+	std::uint64_t window;
 };
 
 }

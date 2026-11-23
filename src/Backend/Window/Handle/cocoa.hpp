@@ -3,7 +3,7 @@
 namespace Northrend {
 
 struct CocoaWindowHandle {
-    void* window;
+	void* window;
 };
 
 }

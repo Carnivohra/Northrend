@@ -11,23 +11,23 @@ namespace Northrend {
 
 class AssetStore final {
 public:
-    AssetStore() = default;
-    explicit AssetStore(const AssetPlan& plan);
-    AssetStore(const AssetPlan& plan, std::stop_token stopToken);
+	AssetStore() = default;
+	explicit AssetStore(const AssetPlan& plan);
+	AssetStore(const AssetPlan& plan, std::stop_token stopToken);
 
-    AssetStore(const AssetStore&) = delete;
-    AssetStore& operator=(const AssetStore&) = delete;
-    AssetStore(AssetStore&&) = default;
-    AssetStore& operator=(AssetStore&&) = default;
+	AssetStore(const AssetStore&) = delete;
+	AssetStore& operator=(const AssetStore&) = delete;
+	AssetStore(AssetStore&&) = default;
+	AssetStore& operator=(AssetStore&&) = default;
 
-    void mount(std::unique_ptr<AssetSource> source);
+	void mount(std::unique_ptr<AssetSource> source);
 
-    [[nodiscard]] std::vector<AssetId> database_assets(std::stop_token stopToken = {}) const;
-    [[nodiscard]] bool contains(const AssetId& asset) const;
-    [[nodiscard]] AssetData read(const AssetId& asset) const;
+	[[nodiscard]] std::vector<AssetId> database_assets(std::stop_token stopToken = {}) const;
+	[[nodiscard]] bool contains(const AssetId& asset) const;
+	[[nodiscard]] AssetData read(const AssetId& asset) const;
 
 private:
-    std::vector<std::unique_ptr<AssetSource>> sources;
+	std::vector<std::unique_ptr<AssetSource>> sources;
 };
 
 }

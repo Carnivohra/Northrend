@@ -9,9 +9,9 @@
 namespace Northrend {
 
 struct EnginePlan final {
-    std::optional<ConfigPlan> config;
-    AssetPlan assets;
-    std::size_t renderDistance = 10;
+	std::optional<ConfigPlan> config;
+	AssetPlan assets;
+	std::size_t renderDistance = 10;
 };
 
 }

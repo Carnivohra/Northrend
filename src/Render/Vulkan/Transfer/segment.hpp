@@ -8,8 +8,8 @@
 namespace Northrend {
 
 struct VulkanTransferSegment final {
-    std::span<const std::byte> data;
-    VkDeviceSize offset = 0;
+	std::span<const std::byte> data;
+	VkDeviceSize offset = 0;
 };
 
 }

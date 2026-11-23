@@ -8,9 +8,9 @@
 namespace Northrend {
 
 struct WorldSnapshot final {
-    std::uint64_t sequence = 0;
-    std::uint32_t mapGeneration = 0;
-    std::optional<Vector3> mapCenter;
+	std::uint64_t sequence = 0;
+	std::uint32_t mapGeneration = 0;
+	std::optional<Vector3> mapCenter;
 };
 
 }

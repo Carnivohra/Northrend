@@ -7,9 +7,9 @@
 namespace Northrend {
 
 struct VulkanMeshAllocation final {
-    std::size_t page;
-    VkDeviceSize offset;
-    VkDeviceSize size;
+	std::size_t page;
+	VkDeviceSize offset;
+	VkDeviceSize size;
 };
 
 }

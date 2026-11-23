@@ -11,18 +11,18 @@ class AssetStreamer;
 
 class AssetRequest final {
 public:
-    AssetRequest() noexcept = default;
+	AssetRequest() noexcept = default;
 
-    [[nodiscard]] bool valid() const noexcept;
-    [[nodiscard]] bool ready() const;
-    [[nodiscard]] std::shared_ptr<const AssetData> data() const;
+	[[nodiscard]] bool valid() const noexcept;
+	[[nodiscard]] bool ready() const;
+	[[nodiscard]] std::shared_ptr<const AssetData> data() const;
 
 private:
-    friend class AssetStreamer;
+	friend class AssetStreamer;
 
-    explicit AssetRequest(std::shared_ptr<AssetState> state) noexcept;
+	explicit AssetRequest(std::shared_ptr<AssetState> state) noexcept;
 
-    std::shared_ptr<AssetState> state;
+	std::shared_ptr<AssetState> state;
 };
 
 }

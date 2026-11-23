@@ -5,7 +5,7 @@
 namespace Northrend {
 
 struct BackendPlan final {
-    std::string title;
+	std::string title;
 };
 
 }

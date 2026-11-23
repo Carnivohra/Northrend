@@ -7,15 +7,15 @@ namespace Northrend {
 AssetData::AssetData(std::vector<std::byte> bytes) noexcept : data(std::move(bytes)) {}
 
 std::span<const std::byte> AssetData::bytes() const noexcept {
-    return this->data;
+	return this->data;
 }
 
 std::size_t AssetData::size() const noexcept {
-    return this->data.size();
+	return this->data.size();
 }
 
 bool AssetData::empty() const noexcept {
-    return this->data.empty();
+	return this->data.empty();
 }
 
 }
