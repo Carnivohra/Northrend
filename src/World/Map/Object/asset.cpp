@@ -1,27 +1,37 @@
 #include "World/Map/Object/asset.hpp"
 
-#include <stdexcept>
-#include <utility>
+#include "Asset/Format/Wmo/group.hpp"
+#include "Asset/Format/Wmo/wmo.hpp"
+
+#include <optional>
 
 namespace Northrend {
 
-MapObjectAsset::MapObjectAsset(std::unique_ptr<Wmo> root, std::vector<WmoGroup> groups) :
-	rootData(std::move(root)), groupData(std::move(groups)) {
-	if (!this->rootData) {
-		throw std::invalid_argument("Map object root is empty");
+std::optional<AssetId> MapObjectAsset::texture(const std::string_view path) {
+	return path.empty() ? std::nullopt : std::optional<AssetId>(std::in_place, path);
+}
+
+MapObjectAsset::MapObjectAsset(const Wmo& root, const std::span<const WmoGroup> groups,
+	const std::stop_token stopToken) : modelGeometry(root, groups, stopToken) {
+	this->modelMaterials.reserve(root.header().materialCount);
+
+	for (std::size_t index = 0; index < root.header().materialCount; ++index) {
+		const Wmo::Material& material = root.material(index);
+		this->modelMaterials.push_back(MapObjectMaterial {
+			.texture1 = texture(material.texture1),
+			.texture2 = texture(material.texture2),
+			.flags = material.flags,
+			.shader = material.shader,
+			.blendMode = material.blendMode
+		});
 	}
-
-	if (this->groupData.size() != this->rootData->header().groupCount) {
-		throw std::invalid_argument("Map object group count does not match its root");
-	}
 }
 
-const Wmo& MapObjectAsset::root() const noexcept {
-	return *this->rootData;
+const MapObjectGeometry& MapObjectAsset::geometry() const noexcept {
+	return this->modelGeometry;
 }
 
-std::span<const WmoGroup> MapObjectAsset::groups() const noexcept {
-	return this->groupData;
+std::span<const MapObjectMaterial> MapObjectAsset::materials() const noexcept {
+	return this->modelMaterials;
 }
-
 }

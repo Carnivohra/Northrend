@@ -60,9 +60,7 @@ target_sources(Northrend
     Math/matrix.cpp
     Presentation/Map/map.cpp
     Presentation/Material/cache.cpp
-    Presentation/Map/Object/geometry.cpp
     Presentation/Map/Object/instance.cpp
-    Presentation/Map/Object/model.cpp
     Presentation/Map/Object/objects.cpp
     Presentation/Map/Object/resource.cpp
     Presentation/Map/Object/tile.cpp
@@ -89,6 +87,7 @@ target_sources(Northrend
     World/Map/loader.cpp
     World/Map/map.cpp
     World/Map/Object/asset.cpp
+    World/Map/Object/geometry.cpp
     World/Map/Object/handle.cpp
     World/Map/Object/loader.cpp
     World/Map/Object/state.cpp
@@ -165,10 +164,7 @@ target_sources(Northrend
       Math/vector.hpp
       Presentation/Map/map.hpp
       Presentation/Material/cache.hpp
-      Presentation/Map/Object/geometry.hpp
       Presentation/Map/Object/instance.hpp
-      Presentation/Map/Object/material.hpp
-      Presentation/Map/Object/model.hpp
       Presentation/Map/Object/objects.hpp
       Presentation/Map/Object/resource.hpp
       Presentation/Map/Object/tile.hpp
@@ -221,8 +217,10 @@ target_sources(Northrend
       World/Map/loader.hpp
       World/Map/map.hpp
       World/Map/Object/asset.hpp
+      World/Map/Object/geometry.hpp
       World/Map/Object/handle.hpp
       World/Map/Object/loader.hpp
+      World/Map/Object/material.hpp
       World/Map/Object/placement.hpp
       World/Map/Object/state.hpp
       World/Map/result.hpp

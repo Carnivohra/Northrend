@@ -12,14 +12,14 @@ namespace Northrend {
 class MaterialHandleAllocator;
 class MeshHandleAllocator;
 class AssetId;
-class PresentationMapObjectModel;
+class MapObjectAsset;
 class PresentationMaterialCache;
 class PresentationTextureCache;
 class Renderer;
 
 class PresentationMapObjectResource final {
 public:
-	explicit PresentationMapObjectResource(std::shared_ptr<const PresentationMapObjectModel> model) noexcept;
+	explicit PresentationMapObjectResource(std::shared_ptr<const MapObjectAsset> model) noexcept;
 
 	PresentationMapObjectResource(const PresentationMapObjectResource&) = delete;
 	PresentationMapObjectResource& operator=(const PresentationMapObjectResource&) = delete;
@@ -38,7 +38,7 @@ public:
 	[[nodiscard]] bool remove_reference() noexcept;
 
 private:
-	std::shared_ptr<const PresentationMapObjectModel> objectModel;
+	std::shared_ptr<const MapObjectAsset> objectModel;
 	std::vector<const AssetId*> retainedTextures;
 	std::vector<MaterialHandle> objectMaterials;
 	MeshHandle objectMesh;

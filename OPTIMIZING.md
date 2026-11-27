@@ -475,3 +475,28 @@ is the mean of 45 one-second percentiles. The draw batch mean weights each inter
 The raw profiling logs and window-size samples are in the client build directory under
 `build/linux/benchmark/geometry-profile-{before,after}.{log,window}`. The playable Android
 arm64 APK passed signature verification. USB device enumeration returned no device for a mobile measurement.
+
+## WMO vertex stride on Linux, November 27, 2026
+
+The 24-byte WMO vertex drops the two terrain-only fields from the 32-byte layout. Both builds ran the
+same camera route per map on the i7-7700 and RX 570 at 1908 × 1031. Each map used the order 32, 24, 24, 32
+with profiling enabled and again with profiling disabled. Each run contributed its final 45 seconds out of 90.
+
+| Map | Release FPS, 32 bytes | Release FPS, 24 bytes | Difference | GPU p50, 32 / 24 bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Northrend | 603.0 | 603.6 | +0.10% | 1.494 / 1.492 ms |
+| Kalimdor | 1249.3 | 1247.3 | −0.16% | 0.731 / 0.730 ms |
+
+The desktop runs showed no repeatable FPS gain across maps. The vertex attributes, index sequences, section ranges
+and cluster bounds matched across all 520 WMO models referenced on Northrend and all 375 on Kalimdor. Storing each
+map's models once saved 48.2 MiB and 21.7 MiB of vertex payload respectively. Median process VRAM reported by the
+driver was the same for both layouts on each route. The raw comparisons are in the client's `build/wmo-vertices` directory.
+The engine retains the 32-byte layout.
+
+## WMO preparation during streaming
+
+The group-loading worker now packs WMO vertices, orders section indices and copies material descriptions before
+publishing the shared asset. The presentation thread consumes it under the existing resource and upload budget.
+For a manual comparison, run the previous 32-byte build and the updated profiling build on the same map and route.
+Compare full-frame p95 and p99 during the initial load and tile transitions, alongside the WMO pending and visible
+section counts. Use the warmed-up window separately for steady-state FPS.

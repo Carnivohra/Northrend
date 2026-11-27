@@ -15,14 +15,13 @@ struct MapObjectPlacement;
 class Frustum;
 class RenderScene;
 class PresentationMapObjectResource;
-class PresentationMapObjectModel;
+class MapObjectAsset;
 
 class PresentationMapObjectInstance final {
 public:
-	PresentationMapObjectInstance(std::shared_ptr<const PresentationMapObjectModel> model,
-		const MapObjectPlacement& placement);
+	PresentationMapObjectInstance(std::shared_ptr<const MapObjectAsset> model, const MapObjectPlacement& placement);
 
-	[[nodiscard]] const std::shared_ptr<const PresentationMapObjectModel>& model() const noexcept;
+	[[nodiscard]] const std::shared_ptr<const MapObjectAsset>& model() const noexcept;
 	[[nodiscard]] const Vector3& minimum() const noexcept {
 		return this->minimumBounds;
 	}
@@ -53,7 +52,7 @@ private:
 	[[nodiscard]] static std::pair<Vector3, Vector3> transform_bounds(const Matrix4& transform, const Vector3& minimum,
 		const Vector3& maximum) noexcept;
 
-	std::shared_ptr<const PresentationMapObjectModel> objectModel;
+	std::shared_ptr<const MapObjectAsset> objectModel;
 	Matrix4 objectTransform;
 	Vector3 minimumBounds;
 	Vector3 maximumBounds;

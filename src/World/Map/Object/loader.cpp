@@ -161,7 +161,7 @@ void MapObjectLoader::tick() {
 						groups.emplace_back(request.data());
 					}
 
-					entry.result = std::make_shared<MapObjectAsset>(std::move(entry.root), std::move(groups));
+					entry.result = std::make_shared<MapObjectAsset>(*entry.root, groups, stopToken);
 				});
 				entry.phase = Phase::groupsParsing;
 				break;

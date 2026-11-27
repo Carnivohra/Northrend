@@ -1,6 +1,5 @@
 #include "Presentation/Map/Object/objects.hpp"
 
-#include "Presentation/Map/Object/model.hpp"
 #include "Presentation/Texture/cache.hpp"
 #include "Render/camera.hpp"
 #include "Render/frustum.hpp"
@@ -58,7 +57,6 @@ void PresentationMapObjects::unload(const std::size_t x, const std::size_t y, Me
 
 	tile.placements.clear();
 	this->visibilityDirty = true;
-	this->collect();
 }
 
 void PresentationMapObjects::clear(MeshHandleAllocator& meshAllocator, MaterialHandleAllocator& materialAllocator,
@@ -70,7 +68,6 @@ void PresentationMapObjects::clear(MeshHandleAllocator& meshAllocator, MaterialH
 	}
 
 	this->resources.clear();
-	this->models.clear();
 	this->cameraRevision = 0;
 	this->visibleInstances = 0;
 	this->visibleSections = 0;
@@ -109,22 +106,22 @@ bool PresentationMapObjects::prepare(const std::size_t x, const std::size_t y, c
 			}
 
 			try {
-				const auto object = placement.object.data();
+				const auto model = placement.object.data();
 
-				if (!object) {
+				if (!model) {
 					resident.prepared = true;
 					continue;
 				}
 
-				const auto model = this->model(object, budget);
-
-				if (!model) {
+				if (budget == 0 && !this->resources.contains(model.get())) {
 					ready = false;
 					continue;
 				}
 
 				resident.instance.emplace(model, placement);
-				this->retain(model, textures, renderer);
+				if (this->retain(model, textures, renderer)) {
+					--budget;
+				}
 			} catch (...) {
 				resident.instance.reset();
 				resident.prepared = true;
@@ -194,35 +191,13 @@ void PresentationMapObjects::update(const Camera& camera, const int width, const
 #endif
 }
 
-std::shared_ptr<const PresentationMapObjectModel>
-PresentationMapObjects::model(const std::shared_ptr<const MapObjectAsset>& object, std::size_t& budget) {
-	const auto position = this->models.find(object.get());
-
-	if (position != this->models.end()) {
-		if (std::shared_ptr<const PresentationMapObjectModel> existing = position->second.lock()) {
-			return existing;
-		}
-
-		this->models.erase(position);
-	}
-
-	if (budget == 0) {
-		return nullptr;
-	}
-
-	auto result = std::make_shared<PresentationMapObjectModel>(*object);
-	this->models.emplace(object.get(), result);
-	--budget;
-	return result;
-}
-
-void PresentationMapObjects::retain(const std::shared_ptr<const PresentationMapObjectModel>& model,
+bool PresentationMapObjects::retain(const std::shared_ptr<const MapObjectAsset>& model,
 	PresentationTextureCache& textures, Renderer& renderer) {
 	const auto [position, inserted] = this->resources.try_emplace(model.get());
 
 	if (!inserted) {
 		position->second->add_reference();
-		return;
+		return false;
 	}
 
 	try {
@@ -230,13 +205,14 @@ void PresentationMapObjects::retain(const std::shared_ptr<const PresentationMapO
 		resource->retain(textures, renderer);
 		resource->add_reference();
 		position->second = std::move(resource);
+		return true;
 	} catch (...) {
 		this->resources.erase(position);
 		throw;
 	}
 }
 
-void PresentationMapObjects::release(const std::shared_ptr<const PresentationMapObjectModel>& model,
+void PresentationMapObjects::release(const std::shared_ptr<const MapObjectAsset>& model,
 	MeshHandleAllocator& meshAllocator, MaterialHandleAllocator& materialAllocator, PresentationTextureCache& textures,
 	Renderer& renderer) {
 	const auto position = this->resources.find(model.get());
@@ -247,17 +223,6 @@ void PresentationMapObjects::release(const std::shared_ptr<const PresentationMap
 
 	position->second->release(meshAllocator, materialAllocator, this->materials, textures, renderer);
 	this->resources.erase(position);
-}
-
-void PresentationMapObjects::collect() noexcept {
-	for (auto position = this->models.begin(); position != this->models.end();) {
-		if (position->second.expired()) {
-			position = this->models.erase(position);
-			continue;
-		}
-
-		++position;
-	}
 }
 
 #ifdef NORTHREND_GPU_PROFILING

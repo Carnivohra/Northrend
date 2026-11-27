@@ -202,7 +202,7 @@ void PresentationTerrain::load(const std::size_t x, const std::size_t y, const M
 	this->maximums[tileIndex] = maximum;
 	this->clusterMinimums[tileIndex] = clusterMinimums;
 	this->clusterMaximums[tileIndex] = clusterMaximums;
-	this->selectedLevels[tileIndex] = UnsetLevel;
+	this->selectedLevels[tileIndex].fill(0);
 	this->visibility[tileIndex] = 0;
 	this->activate(tileIndex);
 	this->levelsDirty = true;
@@ -243,6 +243,10 @@ void PresentationTerrain::update(const Camera& camera, const int width, const in
 
 	const float aspectRatio = static_cast<float>(width) / static_cast<float>(height);
 	const Frustum frustum(camera.projection(aspectRatio) * camera.view());
+	const float tangent = std::tan(camera.verticalFieldOfView * 0.5F);
+	const float projection = tangent > 0.0F ? 0.5F * static_cast<float>(height) / tangent :
+											  std::numeric_limits<float>::infinity();
+	const float nearPlane = std::max(camera.nearPlane, 0.001F);
 	bool blendsPending = false;
 #ifdef NORTHREND_GPU_PROFILING
 	std::size_t visibleTiles = 0;
@@ -280,26 +284,36 @@ void PresentationTerrain::update(const Camera& camera, const int width, const in
 			}
 		}
 
-		std::uint8_t level = this->selectedLevels[tile];
-
+		auto levels = this->selectedLevels[tile];
 		if (visibility != 0) {
-			const float size = projected_size(camera, height, this->minimums[tile], this->maximums[tile]);
-			level = select_level(size, level);
+			// Keep the original tile-sized LOD reference while measuring distance to each visible cluster.
+			const auto& low = this->minimums[tile];
+			const auto& high = this->maximums[tile];
+			const Vector3 extent {high.x - low.x, high.y - low.y, high.z - low.z};
+			const float scale = (extent.x * extent.x + extent.y * extent.y + extent.z * extent.z) * projection *
+				projection;
+			for (auto mask = visibility; mask != 0; mask &= mask - 1) {
+				const auto cluster = std::countr_zero(mask);
+				const auto& low = this->clusterMinimums[tile][cluster];
+				const auto& high = this->clusterMaximums[tile][cluster];
+				const auto& eye = camera.position;
+				const float dx = eye.x - std::clamp(eye.x, low.x, high.x);
+				const float dy = eye.y - std::clamp(eye.y, low.y, high.y);
+				const float dz = eye.z - std::clamp(eye.z, low.z, high.z);
+				const float distanceSquared = std::max(dx * dx + dy * dy + dz * dz, nearPlane * nearPlane);
+				const auto prior = (this->visibility[tile] & (1U << cluster)) ? levels[cluster] : UnsetLevel;
+				levels[cluster] = select_level(scale / distanceSquared, prior);
+			}
 		}
 #ifdef NORTHREND_GPU_PROFILING
 		visibleTiles += visibility != 0;
 		visibleClusters += std::popcount(visibility);
 #endif
-		if (visibility != this->visibility[tile] || level != this->selectedLevels[tile]) {
+		if (visibility != this->visibility[tile] || levels != this->selectedLevels[tile]) {
 			const bool modified = scene.registry().modify<RenderSections>(this->entities[tile],
-				[visibility, level](RenderSections& sections) {
+				[visibility, &levels](RenderSections& sections) {
 					sections.visibility = visibility;
-
-					for (std::size_t cluster = 0; cluster < sections.levels.size(); ++cluster) {
-						if ((visibility & (std::uint16_t {1} << cluster)) != 0) {
-							sections.levels[cluster] = level;
-						}
-					}
+					sections.levels = levels;
 				});
 
 			if (!modified) {
@@ -308,7 +322,7 @@ void PresentationTerrain::update(const Camera& camera, const int width, const in
 		}
 
 		this->visibility[tile] = visibility;
-		this->selectedLevels[tile] = level;
+		this->selectedLevels[tile] = levels;
 	}
 
 	this->cameraRevision = camera.revision;
@@ -370,7 +384,6 @@ void PresentationTerrain::release(const std::size_t tile, MeshHandleAllocator& m
 	}
 
 	this->blendedReady[tile] = false;
-	this->selectedLevels[tile] = UnsetLevel;
 	this->visibility[tile] = 0;
 	this->deactivate(tile);
 	this->levelsDirty = true;
@@ -401,38 +414,15 @@ void PresentationTerrain::deactivate(const std::size_t tile) noexcept {
 	this->activePositions[tile] = 0;
 }
 
-float PresentationTerrain::projected_size(const Camera& camera, const int height, const Vector3& minimum,
-	const Vector3& maximum) noexcept {
-	const float halfX = (maximum.x - minimum.x) * 0.5F;
-	const float halfY = (maximum.y - minimum.y) * 0.5F;
-	const float halfZ = (maximum.z - minimum.z) * 0.5F;
-	const float radius = std::sqrt(halfX * halfX + halfY * halfY + halfZ * halfZ);
-	const float closestX = std::clamp(camera.position.x, minimum.x, maximum.x);
-	const float closestY = std::clamp(camera.position.y, minimum.y, maximum.y);
-	const float closestZ = std::clamp(camera.position.z, minimum.z, maximum.z);
-	const float deltaX = camera.position.x - closestX;
-	const float deltaY = camera.position.y - closestY;
-	const float deltaZ = camera.position.z - closestZ;
-	const float distance = std::max(std::sqrt(deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ),
-		std::max(camera.nearPlane, 0.001F));
-	const float tangent = std::tan(camera.verticalFieldOfView * 0.5F);
-
-	if (tangent <= 0.0F) {
-		return std::numeric_limits<float>::max();
-	}
-
-	return radius * static_cast<float>(height) / (distance * tangent);
-}
-
-std::uint8_t PresentationTerrain::select_level(const float projectedSize, const std::uint8_t current) noexcept {
-	static constexpr std::array<float, TerrainGeometry::LevelCount - 1> Thresholds {512.0F, 48.0F};
-	static constexpr float CoarserHysteresis = 0.85F;
-	static constexpr float FinerHysteresis = 1.15F;
+std::uint8_t PresentationTerrain::select_level(const float projectedSizeSquared, const std::uint8_t current) noexcept {
+	static constexpr std::array<float, TerrainGeometry::LevelCount - 1> Thresholds {512.0F * 512.0F, 48.0F * 48.0F};
+	static constexpr float CoarserHysteresis = 0.85F * 0.85F;
+	static constexpr float FinerHysteresis = 1.15F * 1.15F;
 
 	if (current >= TerrainGeometry::LevelCount) {
 		std::uint8_t level = 0;
 
-		while (level < Thresholds.size() && projectedSize < Thresholds[level]) {
+		while (level < Thresholds.size() && projectedSizeSquared < Thresholds[level]) {
 			++level;
 		}
 
@@ -441,15 +431,14 @@ std::uint8_t PresentationTerrain::select_level(const float projectedSize, const 
 
 	std::uint8_t level = current;
 
-	while (level < Thresholds.size() && projectedSize < Thresholds[level] * CoarserHysteresis) {
+	while (level < Thresholds.size() && projectedSizeSquared < Thresholds[level] * CoarserHysteresis) {
 		++level;
 	}
 
-	while (level > 0 && projectedSize > Thresholds[level - 1] * FinerHysteresis) {
+	while (level > 0 && projectedSizeSquared > Thresholds[level - 1] * FinerHysteresis) {
 		--level;
 	}
 
 	return level;
 }
-
 }

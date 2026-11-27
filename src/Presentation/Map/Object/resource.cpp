@@ -1,9 +1,9 @@
 #include "Presentation/Map/Object/resource.hpp"
 
 #include "Presentation/Material/cache.hpp"
-#include "Presentation/Map/Object/geometry.hpp"
-#include "Presentation/Map/Object/material.hpp"
-#include "Presentation/Map/Object/model.hpp"
+#include "World/Map/Object/geometry.hpp"
+#include "World/Map/Object/material.hpp"
+#include "World/Map/Object/asset.hpp"
 #include "Presentation/Texture/cache.hpp"
 #include "Render/Material/allocator.hpp"
 #include "Render/Material/data.hpp"
@@ -17,8 +17,8 @@
 
 namespace Northrend {
 
-PresentationMapObjectResource::PresentationMapObjectResource(
-	std::shared_ptr<const PresentationMapObjectModel> model) noexcept : objectModel(std::move(model)) {}
+PresentationMapObjectResource::PresentationMapObjectResource(std::shared_ptr<const MapObjectAsset> model) noexcept :
+	objectModel(std::move(model)) {}
 
 void PresentationMapObjectResource::retain(PresentationTextureCache& textures, Renderer& renderer) {
 	if (this->texturesRetained) {
@@ -27,7 +27,7 @@ void PresentationMapObjectResource::retain(PresentationTextureCache& textures, R
 
 	std::size_t textureCount = 0;
 
-	for (const PresentationMapObjectMaterial& material : this->objectModel->materials()) {
+	for (const MapObjectMaterial& material : this->objectModel->materials()) {
 		textureCount += static_cast<std::size_t>(material.texture1.has_value());
 		textureCount += static_cast<std::size_t>(material.texture2.has_value());
 	}
@@ -35,7 +35,7 @@ void PresentationMapObjectResource::retain(PresentationTextureCache& textures, R
 	this->retainedTextures.reserve(textureCount);
 
 	try {
-		for (const PresentationMapObjectMaterial& material : this->objectModel->materials()) {
+		for (const MapObjectMaterial& material : this->objectModel->materials()) {
 			if (material.texture1) {
 				textures.retain(*material.texture1);
 				this->retainedTextures.push_back(&*material.texture1);
@@ -101,7 +101,7 @@ void PresentationMapObjectResource::store(MeshHandleAllocator& meshAllocator,
 		return;
 	}
 
-	const PresentationMapObjectGeometry& geometry = this->objectModel->geometry();
+	const MapObjectGeometry& geometry = this->objectModel->geometry();
 
 	if (geometry.vertices().empty() || geometry.sections().empty()) {
 		this->uploadComplete = true;
@@ -110,7 +110,7 @@ void PresentationMapObjectResource::store(MeshHandleAllocator& meshAllocator,
 
 	std::vector<MeshLevel> sections(geometry.sections().size());
 
-	for (const PresentationMapObjectSection& section : geometry.sections()) {
+	for (const MapObjectSection& section : geometry.sections()) {
 		const std::span<const std::uint16_t> indices = geometry.indices().subspan(section.firstIndex,
 			section.indexCount);
 		sections[section.meshSection] = MeshLevel {
@@ -131,7 +131,7 @@ void PresentationMapObjectResource::store(MeshHandleAllocator& meshAllocator,
 		meshStored = true;
 
 		for (std::size_t index = 0; index < this->objectModel->materials().size(); ++index) {
-			const PresentationMapObjectMaterial& material = this->objectModel->materials()[index];
+			const MapObjectMaterial& material = this->objectModel->materials()[index];
 
 			if (!material.texture1) {
 				continue;

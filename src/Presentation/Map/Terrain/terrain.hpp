@@ -44,9 +44,7 @@ private:
 		PresentationTextureCache& textures, Renderer& renderer, RenderScene& scene);
 	void activate(std::size_t tile) noexcept;
 	void deactivate(std::size_t tile) noexcept;
-	[[nodiscard]] static float projected_size(const Camera& camera, int height, const Vector3& minimum,
-		const Vector3& maximum) noexcept;
-	[[nodiscard]] static std::uint8_t select_level(float projectedSize, std::uint8_t current) noexcept;
+	[[nodiscard]] static std::uint8_t select_level(float projectedSizeSquared, std::uint8_t current) noexcept;
 
 	static constexpr std::uint8_t UnsetLevel = 0xFF;
 
@@ -60,7 +58,7 @@ private:
 	std::array<Vector3, TileGrid::TileCount> maximums {};
 	std::array<std::array<Vector3, TerrainGeometry::ClusterCount>, TileGrid::TileCount> clusterMinimums {};
 	std::array<std::array<Vector3, TerrainGeometry::ClusterCount>, TileGrid::TileCount> clusterMaximums {};
-	std::array<std::uint8_t, TileGrid::TileCount> selectedLevels {};
+	std::array<std::array<std::uint8_t, TerrainGeometry::ClusterCount>, TileGrid::TileCount> selectedLevels {};
 	std::array<std::uint16_t, TileGrid::TileCount> visibility {};
 	std::array<std::uint16_t, TileGrid::TileCount> activeTiles {};
 	std::array<std::uint16_t, TileGrid::TileCount> activePositions {};

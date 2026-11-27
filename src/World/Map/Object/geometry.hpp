@@ -6,13 +6,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <stop_token>
 #include <vector>
 
 namespace Northrend {
 
-class MapObjectAsset;
+class Wmo;
+class WmoGroup;
 
-struct PresentationMapObjectSection final {
+struct MapObjectSection final {
 	std::uint32_t firstIndex;
 	std::uint32_t indexCount;
 	std::uint32_t firstVertex;
@@ -20,13 +22,13 @@ struct PresentationMapObjectSection final {
 	std::uint32_t meshSection;
 };
 
-class PresentationMapObjectGeometry final {
+class MapObjectGeometry final {
 public:
-	explicit PresentationMapObjectGeometry(const MapObjectAsset& object);
+	MapObjectGeometry(const Wmo& root, std::span<const WmoGroup> groups, std::stop_token stopToken);
 
 	[[nodiscard]] std::span<const MeshVertex> vertices() const noexcept;
 	[[nodiscard]] std::span<const std::uint16_t> indices() const noexcept;
-	[[nodiscard]] std::span<const PresentationMapObjectSection> sections() const noexcept;
+	[[nodiscard]] std::span<const MapObjectSection> sections() const noexcept;
 	[[nodiscard]] std::span<const RenderCluster> clusters() const noexcept;
 
 private:
@@ -34,7 +36,7 @@ private:
 
 	std::vector<MeshVertex> meshVertices;
 	std::vector<std::uint16_t> meshIndices;
-	std::vector<PresentationMapObjectSection> meshSections;
+	std::vector<MapObjectSection> meshSections;
 	std::vector<RenderCluster> renderClusters;
 };
 

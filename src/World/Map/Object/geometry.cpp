@@ -1,7 +1,7 @@
-#include "Presentation/Map/Object/geometry.hpp"
+#include "World/Map/Object/geometry.hpp"
 
 #include "Asset/Format/Wmo/group.hpp"
-#include "World/Map/Object/asset.hpp"
+#include "Asset/Format/Wmo/wmo.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,22 +12,28 @@
 
 namespace Northrend {
 
-std::int8_t PresentationMapObjectGeometry::encode_normal(const float value) noexcept {
+std::int8_t MapObjectGeometry::encode_normal(const float value) noexcept {
 	const float normalized = std::clamp(value, -1.0F, 1.0F);
 	return static_cast<std::int8_t>(std::lround(normalized * 127.0F));
 }
 
-PresentationMapObjectGeometry::PresentationMapObjectGeometry(const MapObjectAsset& object) {
-	const std::span<const WmoGroup> groups = object.groups();
+MapObjectGeometry::MapObjectGeometry(const Wmo& root, const std::span<const WmoGroup> groups,
+	const std::stop_token stopToken) {
+	if (groups.size() != root.header().groupCount) {
+		throw std::invalid_argument("Map object group count does not match its root");
+	}
+
 	std::size_t vertexCount = 0;
 	std::size_t indexCount = 0;
 	std::size_t sectionCount = 0;
 
 	for (const WmoGroup& group : groups) {
 		vertexCount += group.vertices().size();
+
 		for (const auto& batch : group.batches()) {
 			indexCount += batch.indexCount;
 		}
+
 		sectionCount += group.batches().size();
 	}
 
@@ -44,6 +50,10 @@ PresentationMapObjectGeometry::PresentationMapObjectGeometry(const MapObjectAsse
 	std::uint32_t vertexBase = 0;
 
 	for (const WmoGroup& group : groups) {
+		if (stopToken.stop_requested()) {
+			throw std::runtime_error("WMO geometry preparation cancelled");
+		}
+
 		const std::span<const Vector3> positions = group.vertices();
 		const std::span<const Vector3> normals = group.normals();
 		const std::span<const WmoGroup::TextureCoordinate> coordinates = group.texture_coordinates(0);
@@ -66,9 +76,9 @@ PresentationMapObjectGeometry::PresentationMapObjectGeometry(const MapObjectAsse
 			});
 		}
 
-		const auto key = [&object](const WmoGroup::Batch& batch) {
-			const bool opaque = batch.material < object.root().header().materialCount &&
-				object.root().material(batch.material).blendMode < 2;
+		const auto key = [&root](const WmoGroup::Batch& batch) {
+			const bool opaque = batch.material < root.header().materialCount &&
+				root.material(batch.material).blendMode < 2;
 			return opaque ? std::tuple {false, batch.material, batch.flags} :
 							std::tuple {true, std::uint8_t {0}, std::uint8_t {0}};
 		};
@@ -84,7 +94,7 @@ PresentationMapObjectGeometry::PresentationMapObjectGeometry(const MapObjectAsse
 				this->meshSections.back().indexCount % 3 == 0) {
 				this->meshSections.back().indexCount += batch.indexCount;
 			} else {
-				this->meshSections.push_back(PresentationMapObjectSection {
+				this->meshSections.push_back(MapObjectSection {
 					.firstIndex = static_cast<std::uint32_t>(this->meshIndices.size()),
 					.indexCount = batch.indexCount,
 					.firstVertex = vertexBase,
@@ -126,19 +136,19 @@ PresentationMapObjectGeometry::PresentationMapObjectGeometry(const MapObjectAsse
 	}
 }
 
-std::span<const MeshVertex> PresentationMapObjectGeometry::vertices() const noexcept {
+std::span<const MeshVertex> MapObjectGeometry::vertices() const noexcept {
 	return this->meshVertices;
 }
 
-std::span<const std::uint16_t> PresentationMapObjectGeometry::indices() const noexcept {
+std::span<const std::uint16_t> MapObjectGeometry::indices() const noexcept {
 	return this->meshIndices;
 }
 
-std::span<const PresentationMapObjectSection> PresentationMapObjectGeometry::sections() const noexcept {
+std::span<const MapObjectSection> MapObjectGeometry::sections() const noexcept {
 	return this->meshSections;
 }
 
-std::span<const RenderCluster> PresentationMapObjectGeometry::clusters() const noexcept {
+std::span<const RenderCluster> MapObjectGeometry::clusters() const noexcept {
 	return this->renderClusters;
 }
 

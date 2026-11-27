@@ -1,8 +1,8 @@
 #include "Presentation/Map/Object/instance.hpp"
 
 #include "Math/Glm/matrix.hpp"
-#include "Presentation/Map/Object/geometry.hpp"
-#include "Presentation/Map/Object/model.hpp"
+#include "World/Map/Object/geometry.hpp"
+#include "World/Map/Object/asset.hpp"
 #include "Presentation/Map/Object/resource.hpp"
 #include "Render/Cluster/bounds.hpp"
 #include "Render/Cluster/member.hpp"
@@ -22,7 +22,7 @@
 
 namespace Northrend {
 
-PresentationMapObjectInstance::PresentationMapObjectInstance(std::shared_ptr<const PresentationMapObjectModel> model,
+PresentationMapObjectInstance::PresentationMapObjectInstance(std::shared_ptr<const MapObjectAsset> model,
 	const MapObjectPlacement& placement) :
 	objectModel(std::move(model)), objectTransform(transform(placement)), minimumBounds(minimum(placement)),
 	maximumBounds(maximum(placement)) {
@@ -35,7 +35,7 @@ PresentationMapObjectInstance::PresentationMapObjectInstance(std::shared_ptr<con
 	}
 }
 
-const std::shared_ptr<const PresentationMapObjectModel>& PresentationMapObjectInstance::model() const noexcept {
+const std::shared_ptr<const MapObjectAsset>& PresentationMapObjectInstance::model() const noexcept {
 	return this->objectModel;
 }
 

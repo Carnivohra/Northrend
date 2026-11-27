@@ -7,7 +7,7 @@
 
 namespace Northrend {
 
-struct PresentationMapObjectMaterial final {
+struct MapObjectMaterial final {
 	std::optional<AssetId> texture1;
 	std::optional<AssetId> texture2;
 	std::uint32_t flags = 0;

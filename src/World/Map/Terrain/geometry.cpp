@@ -257,7 +257,32 @@ void TerrainGeometry::append_indices(IndexLevels& levels, const std::size_t chun
 				const std::uint16_t bottomLeft = static_cast<std::uint16_t>(topLeft + step * 17);
 				const std::uint16_t bottomRight = static_cast<std::uint16_t>(bottomLeft + step);
 
-				indices.insert(indices.end(), {topLeft, bottomLeft, bottomRight, topLeft, bottomRight, topRight});
+				// Mixed LODs must use the same height samples on both sides of a cluster boundary.
+				const bool left = chunk % ClusterSize == 0 && column == 0;
+				const bool right = chunk % ClusterSize == ClusterSize - 1 && column + step == CellsPerChunk;
+				const auto clusterRow = chunk / Adt::Size % ClusterSize;
+				const bool top = clusterRow == 0 && row == 0;
+				const bool bottom = clusterRow == ClusterSize - 1 && row + step == CellsPerChunk;
+				if (!left && !right && !top && !bottom) {
+					indices.insert(indices.end(), {topLeft, bottomLeft, bottomRight, topLeft, bottomRight, topRight});
+					continue;
+				}
+
+				// Fan from a corner touching two unsplit edges. Only the two opposite edges need triangles.
+				const std::array corners {topLeft, bottomLeft, bottomRight, topRight};
+				const std::array split {left, bottom, right, top};
+				const unsigned anchor = left ? (top ? 2U : 3U) : (top ? 1U : 0U);
+				for (unsigned side = 1; side <= 2; ++side) {
+					const unsigned edge = (anchor + side) % 4;
+					const int first = corners[edge];
+					const int last = corners[(edge + 1) % 4];
+					const int count = split[edge] ? static_cast<int>(step) : 1;
+					const int stride = (last - first) / count;
+					for (int v = first; v != last; v += stride) {
+						indices.insert(indices.end(),
+							{corners[anchor], static_cast<std::uint16_t>(v), static_cast<std::uint16_t>(v + stride)});
+					}
+				}
 			}
 		}
 		for (auto& index : std::span(indices).subspan(firstIndex)) {

@@ -15,11 +15,10 @@
 namespace Northrend {
 
 struct Camera;
-class MapObjectAsset;
 class MapTile;
 class MaterialHandleAllocator;
 class MeshHandleAllocator;
-class PresentationMapObjectModel;
+class MapObjectAsset;
 class PresentationTextureCache;
 class Renderer;
 class RenderScene;
@@ -45,19 +44,15 @@ private:
 		return y * TileGrid::Size + x;
 	}
 
-	[[nodiscard]] std::shared_ptr<const PresentationMapObjectModel>
-	model(const std::shared_ptr<const MapObjectAsset>& object, std::size_t& budget);
-	void retain(const std::shared_ptr<const PresentationMapObjectModel>& model, PresentationTextureCache& textures,
+	[[nodiscard]] bool retain(const std::shared_ptr<const MapObjectAsset>& model, PresentationTextureCache& textures,
 		Renderer& renderer);
-	void release(const std::shared_ptr<const PresentationMapObjectModel>& model, MeshHandleAllocator& meshAllocator,
+	void release(const std::shared_ptr<const MapObjectAsset>& model, MeshHandleAllocator& meshAllocator,
 		MaterialHandleAllocator& materialAllocator, PresentationTextureCache& textures, Renderer& renderer);
-	void collect() noexcept;
 
 	PresentationMaterialCache materials;
 	ResidentMapObjects residents;
 	std::array<PresentationMapObjectTile, TileGrid::TileCount> tiles {};
-	std::unordered_map<const MapObjectAsset*, std::weak_ptr<const PresentationMapObjectModel>> models;
-	std::unordered_map<const PresentationMapObjectModel*, std::unique_ptr<PresentationMapObjectResource>> resources;
+	std::unordered_map<const MapObjectAsset*, std::unique_ptr<PresentationMapObjectResource>> resources;
 	std::uint64_t cameraRevision = 0;
 	std::size_t visibleInstances = 0;
 	std::size_t visibleSections = 0;
