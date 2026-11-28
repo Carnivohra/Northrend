@@ -39,7 +39,7 @@ TerrainPayload::TerrainPayload(const Adt& adt, const bool highResolutionAlpha) :
 			const std::size_t offset = this->layers.indices[cell] * LayerBytes;
 
 			for (std::size_t texel = 0; texel < Adt::AlphaTexels; ++texel) {
-				this->alphaMaps[offset + texel * Channels + 3] = std::byte {255};
+				this->alphaMaps[offset + texel * Channels + 3] = highResolutionAlpha ? std::byte {255} : std::byte {0};
 			}
 
 			for (std::size_t layer = 1; layer < layerCount; ++layer) {

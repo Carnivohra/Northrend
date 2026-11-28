@@ -44,15 +44,28 @@ void main() {
 
     if (cell.layerCount > 1) {
         const vec2 alphaCoordinates = clamp(coordinates, vec2(0.5 / 64.0), vec2(1.0 - 0.5 / 64.0));
-        const vec3 alpha = textureLod(alphaMaps, vec3(alphaCoordinates, float(cell.alphaLayer)), 0.0).rgb;
-        albedo = mix(albedo, sampleTexture(cell.textures.y, coordinates), alpha.r);
+        const vec4 alpha = textureLod(alphaMaps, vec3(alphaCoordinates, float(cell.alphaLayer)), 0.0);
+        if (alpha.a > 0.5) {
+            albedo *= max(1.0 - dot(alpha.rgb, vec3(1.0)), 0.0);
+            albedo += sampleTexture(cell.textures.y, coordinates) * alpha.r;
 
-        if (cell.layerCount > 2) {
-            albedo = mix(albedo, sampleTexture(cell.textures.z, coordinates), alpha.g);
-        }
+            if (cell.layerCount > 2) {
+                albedo += sampleTexture(cell.textures.z, coordinates) * alpha.g;
+            }
 
-        if (cell.layerCount > 3) {
-            albedo = mix(albedo, sampleTexture(cell.textures.w, coordinates), alpha.b);
+            if (cell.layerCount > 3) {
+                albedo += sampleTexture(cell.textures.w, coordinates) * alpha.b;
+            }
+        } else {
+            albedo = mix(albedo, sampleTexture(cell.textures.y, coordinates), alpha.r);
+
+            if (cell.layerCount > 2) {
+                albedo = mix(albedo, sampleTexture(cell.textures.z, coordinates), alpha.g);
+            }
+
+            if (cell.layerCount > 3) {
+                albedo = mix(albedo, sampleTexture(cell.textures.w, coordinates), alpha.b);
+            }
         }
     }
 

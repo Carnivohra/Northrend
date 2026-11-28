@@ -34,17 +34,30 @@ void main() {
 
         if (layerCount > 1) {
             const vec2 alphaCoordinates = clamp(terrainCoordinates, vec2(0.5 / 64.0), vec2(1.0 - 0.5 / 64.0));
-            const vec3 alpha = texture(alphaMaps, vec3(alphaCoordinates, float(alphaLayer))).rgb;
-            albedo = mix(albedo, texture(textures[nonuniformEXT(terrainTextures.y)], tiledCoordinates).rgb, alpha.r);
+            const vec4 alpha = texture(alphaMaps, vec3(alphaCoordinates, float(alphaLayer)));
+            if (alpha.a > 0.5) {
+                albedo *= max(1.0 - dot(alpha.rgb, vec3(1.0)), 0.0);
+                albedo += texture(textures[nonuniformEXT(terrainTextures.y)], tiledCoordinates).rgb * alpha.r;
 
-            if (layerCount > 2) {
-                albedo =
-                    mix(albedo, texture(textures[nonuniformEXT(terrainTextures.z)], tiledCoordinates).rgb, alpha.g);
-            }
+                if (layerCount > 2) {
+                    albedo += texture(textures[nonuniformEXT(terrainTextures.z)], tiledCoordinates).rgb * alpha.g;
+                }
 
-            if (layerCount > 3) {
-                albedo =
-                    mix(albedo, texture(textures[nonuniformEXT(terrainTextures.w)], tiledCoordinates).rgb, alpha.b);
+                if (layerCount > 3) {
+                    albedo += texture(textures[nonuniformEXT(terrainTextures.w)], tiledCoordinates).rgb * alpha.b;
+                }
+            } else {
+                albedo = mix(albedo, texture(textures[nonuniformEXT(terrainTextures.y)], tiledCoordinates).rgb, alpha.r);
+
+                if (layerCount > 2) {
+                    albedo =
+                        mix(albedo, texture(textures[nonuniformEXT(terrainTextures.z)], tiledCoordinates).rgb, alpha.g);
+                }
+
+                if (layerCount > 3) {
+                    albedo =
+                        mix(albedo, texture(textures[nonuniformEXT(terrainTextures.w)], tiledCoordinates).rgb, alpha.b);
+                }
             }
         }
     }
