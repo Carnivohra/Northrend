@@ -1,4 +1,4 @@
-#include "Asset/Format/Wmo/wmo.hpp"
+#include "Asset/Format/WMO/wmo.hpp"
 
 #include "Asset/bytes.hpp"
 #include "Asset/Chunk/id.hpp"
@@ -14,32 +14,11 @@
 namespace Northrend {
 
 Wmo::Wmo(std::shared_ptr<const AssetData> data) : data(std::move(data)) {
-	static constexpr ChunkId VersionId {'R', 'E', 'V', 'M'};
-
 	if (this->data == nullptr || this->data->empty()) {
 		throw std::invalid_argument("WMO data is empty");
 	}
 
-	ChunkReader reader(this->data->bytes());
-	bool versionFound = false;
-
-	while (const std::optional<Chunk> chunk = reader.next()) {
-		if (chunk->id() != VersionId) {
-			continue;
-		}
-
-		if (versionFound || chunk->size() != sizeof(std::uint32_t)) {
-			throw std::runtime_error("WMO version chunk is invalid");
-		}
-
-		this->fileVersion = read_uint32(chunk->bytes(), 0);
-		versionFound = true;
-	}
-
-	if (!versionFound) {
-		throw std::runtime_error("WMO is missing its format version");
-	}
-
+	this->fileVersion = chunk_version(this->data->bytes(), "WMO");
 	switch (this->fileVersion) {
 	case 17:
 		this->parse_version17();

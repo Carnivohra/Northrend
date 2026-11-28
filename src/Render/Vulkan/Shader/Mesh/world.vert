@@ -15,10 +15,10 @@ layout(location = 2) flat out uvec4 terrainTextures;
 layout(location = 3) flat out uint terrainMaterial;
 
 void main() {
-    gl_Position = frame.viewProjection * vec4(position, 1.0);
+	gl_Position = frame.viewProjection * vec4(position, 1.0);
 
-    worldNormal = normal;
-    terrainCoordinates = textureCoordinates;
-    terrainTextures = textureIndices;
-    terrainMaterial = materialData;
+	worldNormal = normal;
+	terrainCoordinates = textureCoordinates;
+	terrainTextures = textureIndices;
+	terrainMaterial = materialData;
 }

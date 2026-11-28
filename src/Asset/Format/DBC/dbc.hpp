@@ -28,6 +28,7 @@ public:
 	[[nodiscard]] std::string_view string(std::uint32_t offset) const;
 
 private:
+	void parse_wdbc(std::span<const std::byte> bytes);
 	[[nodiscard]] static std::uint32_t read_uint32(std::span<const std::byte> bytes, std::size_t offset);
 
 	std::shared_ptr<const AssetData> data;

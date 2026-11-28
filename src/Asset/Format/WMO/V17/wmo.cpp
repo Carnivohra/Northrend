@@ -1,4 +1,4 @@
-#include "Asset/Format/Wmo/wmo.hpp"
+#include "Asset/Format/WMO/wmo.hpp"
 
 #include "Asset/Chunk/id.hpp"
 #include "Asset/Chunk/reader.hpp"

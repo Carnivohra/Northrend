@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Asset/Format/blp.hpp"
+#include "Asset/Format/BLP/blp.hpp"
 #include "Asset/id.hpp"
 #include "Presentation/Texture/entry.hpp"
 #include "Render/Texture/allocator.hpp"

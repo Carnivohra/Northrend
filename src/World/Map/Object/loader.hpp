@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Asset/Format/Wmo/wmo.hpp"
+#include "Asset/Format/WMO/wmo.hpp"
 #include "Asset/Stream/priority.hpp"
 #include "Asset/Stream/request.hpp"
 #include "Asset/id.hpp"

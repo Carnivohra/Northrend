@@ -164,6 +164,8 @@ VkFormat VulkanTexture::vulkan_format(const TextureFormat format) noexcept {
 		return VK_FORMAT_BC3_SRGB_BLOCK;
 	case TextureFormat::r8Unorm:
 		return VK_FORMAT_R8_UNORM;
+	case TextureFormat::bgra8Srgb:
+		return VK_FORMAT_B8G8R8A8_SRGB;
 	case TextureFormat::rgba8Unorm:
 		return VK_FORMAT_R8G8B8A8_UNORM;
 	}

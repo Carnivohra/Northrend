@@ -30,16 +30,20 @@ target_sources(Northrend
     App/app.cpp
     Asset/bytes.hpp
     Asset/Chunk/reader.cpp
-    Asset/Format/adt.cpp
-    Asset/Format/blp.cpp
-    Asset/Format/dbc.cpp
-    Asset/Format/mpq.cpp
-    Asset/Format/Wmo/group.cpp
-    Asset/Format/Wmo/wmo.cpp
-    Asset/Format/Wmo/V17/group.cpp
-    Asset/Format/Wmo/V17/wmo.cpp
-    Asset/Format/wtf.cpp
-    Asset/Format/wdt.cpp
+    Asset/Format/ADT/adt.cpp
+    Asset/Format/ADT/V18/adt.cpp
+    Asset/Format/BLP/blp.cpp
+    Asset/Format/BLP/V2/blp.cpp
+    Asset/Format/DBC/dbc.cpp
+    Asset/Format/DBC/WDBC/dbc.cpp
+    Asset/Format/MPQ/StormLib/mpq.cpp
+    Asset/Format/WMO/group.cpp
+    Asset/Format/WMO/wmo.cpp
+    Asset/Format/WMO/V17/group.cpp
+    Asset/Format/WMO/V17/wmo.cpp
+    Asset/Format/WTF/wtf.cpp
+    Asset/Format/WDT/wdt.cpp
+    Asset/Format/WDT/V18/wdt.cpp
     Asset/Stream/request.cpp
     Asset/Stream/state.cpp
     Asset/Stream/streamer.cpp
@@ -113,14 +117,14 @@ target_sources(Northrend
       Asset/Chunk/chunk.hpp
       Asset/Chunk/id.hpp
       Asset/Chunk/reader.hpp
-      Asset/Format/adt.hpp
-      Asset/Format/blp.hpp
-      Asset/Format/dbc.hpp
-      Asset/Format/mpq.hpp
-      Asset/Format/Wmo/group.hpp
-      Asset/Format/Wmo/wmo.hpp
-      Asset/Format/wtf.hpp
-      Asset/Format/wdt.hpp
+      Asset/Format/ADT/adt.hpp
+      Asset/Format/BLP/blp.hpp
+      Asset/Format/DBC/dbc.hpp
+      Asset/Format/MPQ/mpq.hpp
+      Asset/Format/WMO/group.hpp
+      Asset/Format/WMO/wmo.hpp
+      Asset/Format/WTF/wtf.hpp
+      Asset/Format/WDT/wdt.hpp
       Asset/Stream/priority.hpp
       Asset/Stream/request.hpp
       Asset/Stream/streamer.hpp

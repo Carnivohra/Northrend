@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Asset/Format/dbc.hpp"
+#include "Asset/Format/DBC/dbc.hpp"
 #include "Asset/Stream/request.hpp"
 #include "Asset/id.hpp"
 

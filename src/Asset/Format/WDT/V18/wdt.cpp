@@ -1,4 +1,4 @@
-#include "Asset/Format/wdt.hpp"
+#include "Asset/Format/WDT/wdt.hpp"
 
 #include "Asset/bytes.hpp"
 #include "Asset/Chunk/id.hpp"
@@ -9,8 +9,7 @@
 
 namespace Northrend {
 
-Wdt::Wdt(const std::span<const std::byte> bytes) {
-	static constexpr ChunkId VersionId {'R', 'E', 'V', 'M'};
+void Wdt::parse_version18(const std::span<const std::byte> bytes) {
 	static constexpr ChunkId HeaderId {'D', 'H', 'P', 'M'};
 	static constexpr ChunkId TilesId {'N', 'I', 'A', 'M'};
 	static constexpr std::size_t HeaderSize = 32;
@@ -18,21 +17,10 @@ Wdt::Wdt(const std::span<const std::byte> bytes) {
 	static constexpr std::uint32_t ExistingTile = 0x1;
 
 	ChunkReader reader(bytes);
-	bool versionFound = false;
 	bool headerFound = false;
 	bool tilesFound = false;
 
 	while (const std::optional<Chunk> chunk = reader.next()) {
-		if (chunk->id() == VersionId) {
-			if (versionFound || chunk->size() != sizeof(std::uint32_t)) {
-				throw std::runtime_error("WDT version chunk is invalid");
-			}
-
-			this->fileVersion = read_uint32(chunk->bytes(), 0);
-			versionFound = true;
-			continue;
-		}
-
 		if (chunk->id() == HeaderId) {
 			if (headerFound || chunk->size() != HeaderSize) {
 				throw std::runtime_error("WDT header chunk is invalid");
@@ -56,33 +44,9 @@ Wdt::Wdt(const std::span<const std::byte> bytes) {
 		}
 	}
 
-	if (!versionFound || !headerFound || !tilesFound) {
+	if (!headerFound || !tilesFound) {
 		throw std::runtime_error("WDT is missing a required chunk");
 	}
-
-	if (this->fileVersion != 18) {
-		throw std::runtime_error("Unsupported WDT version");
-	}
-}
-
-std::uint32_t Wdt::version() const noexcept {
-	return this->fileVersion;
-}
-
-std::uint32_t Wdt::flags() const noexcept {
-	return this->headerFlags;
-}
-
-bool Wdt::has_tile(const std::size_t x, const std::size_t y) const noexcept {
-	return x < Size && y < Size && this->tiles[y * Size + x];
-}
-
-std::size_t Wdt::tile_count() const noexcept {
-	return this->tiles.count();
-}
-
-std::uint32_t Wdt::read_uint32(const std::span<const std::byte> bytes, const std::size_t offset) {
-	return read_little_endian<std::uint32_t>(bytes, offset, "WDT value exceeds the available data");
 }
 
 }

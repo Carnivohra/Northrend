@@ -1,4 +1,4 @@
-#include "Asset/Format/dbc.hpp"
+#include "Asset/Format/DBC/dbc.hpp"
 
 #include "Asset/bytes.hpp"
 #include <algorithm>
@@ -18,44 +18,18 @@ std::optional<DbcFormat> dbc_format(const std::span<const std::byte> bytes) noex
 }
 
 DbcTable::DbcTable(std::shared_ptr<const AssetData> data) : data(std::move(data)) {
-	static constexpr std::size_t headerSize = 20;
-
 	if (!this->data) {
 		throw std::invalid_argument("DBC data cannot be empty");
 	}
 
 	const std::span<const std::byte> bytes = this->data->bytes();
 
-	if (bytes.size() < headerSize) {
-		throw std::runtime_error("DBC header is incomplete");
+	if (dbc_format(bytes) == DbcFormat::wdbc) {
+		this->parse_wdbc(bytes);
+		return;
 	}
 
-	if (bytes[0] != std::byte {'W'} || bytes[1] != std::byte {'D'} || bytes[2] != std::byte {'B'} ||
-		bytes[3] != std::byte {'C'}) {
-		throw std::runtime_error("DBC signature is invalid");
-	}
-
-	this->recordCount = read_uint32(bytes, 4);
-	this->fieldCount = read_uint32(bytes, 8);
-	this->recordSize = read_uint32(bytes, 12);
-	const std::size_t stringSize = read_uint32(bytes, 16);
-
-	if (this->fieldCount == 0 || this->recordSize == 0) {
-		throw std::runtime_error("DBC record layout is invalid");
-	}
-
-	if (this->recordSize != 0 && this->recordCount > std::numeric_limits<std::size_t>::max() / this->recordSize) {
-		throw std::runtime_error("DBC record data exceeds the platform address space");
-	}
-
-	const std::size_t recordsSize = this->recordCount * this->recordSize;
-
-	if (recordsSize > bytes.size() - headerSize || stringSize != bytes.size() - headerSize - recordsSize) {
-		throw std::runtime_error("DBC data size does not match its header");
-	}
-
-	this->records = bytes.subspan(headerSize, recordsSize);
-	this->strings = bytes.subspan(headerSize + recordsSize, stringSize);
+	throw std::runtime_error("Unsupported DBC format");
 }
 
 std::size_t DbcTable::record_count() const noexcept {

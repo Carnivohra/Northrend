@@ -19,6 +19,7 @@ public:
 	[[nodiscard]] std::size_t tile_count() const noexcept;
 
 private:
+	void parse_version18(std::span<const std::byte> bytes);
 	[[nodiscard]] static std::uint32_t read_uint32(std::span<const std::byte> bytes, std::size_t offset);
 
 	std::bitset<Size * Size> tiles;

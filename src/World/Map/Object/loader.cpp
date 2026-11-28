@@ -1,6 +1,6 @@
 #include "World/Map/Object/loader.hpp"
 
-#include "Asset/Format/Wmo/group.hpp"
+#include "Asset/Format/WMO/group.hpp"
 #include "Asset/system.hpp"
 #include "Thread/pool.hpp"
 #include "Thread/work.hpp"

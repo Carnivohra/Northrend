@@ -6,27 +6,28 @@ layout(set = 0, binding = 0) uniform sampler2D sourceDepth;
 layout(r32f, set = 0, binding = 1) uniform writeonly image2D destinationDepth;
 
 layout(push_constant) uniform Settings {
-    ivec2 sourceExtent;
-} settings;
+	ivec2 sourceExtent;
+}
+settings;
 
 void main() {
-    const ivec2 destination = ivec2(gl_GlobalInvocationID.xy);
+	const ivec2 destination = ivec2(gl_GlobalInvocationID.xy);
 
-    if (any(greaterThanEqual(destination, imageSize(destinationDepth)))) {
-        return;
-    }
+	if (any(greaterThanEqual(destination, imageSize(destinationDepth)))) {
+		return;
+	}
 
-    const ivec2 source = destination * 2;
-    const ivec2 maximum = settings.sourceExtent - 1;
-    float depth = 1.0;
+	const ivec2 source = destination * 2;
+	const ivec2 maximum = settings.sourceExtent - 1;
+	float depth = 1.0;
 
-    // Odd-sized levels overlap by one source texel in normalized coordinates.
-    const ivec2 footprint = min(settings.sourceExtent, 2 + (settings.sourceExtent & 1));
-    for (int y = 0; y < footprint.y; ++y) {
-        for (int x = 0; x < footprint.x; ++x) {
-            depth = min(depth, texelFetch(sourceDepth, min(source + ivec2(x, y), maximum), 0).r);
-        }
-    }
+	// Odd-sized levels overlap by one source texel in normalized coordinates.
+	const ivec2 footprint = min(settings.sourceExtent, 2 + (settings.sourceExtent & 1));
+	for (int y = 0; y < footprint.y; ++y) {
+		for (int x = 0; x < footprint.x; ++x) {
+			depth = min(depth, texelFetch(sourceDepth, min(source + ivec2(x, y), maximum), 0).r);
+		}
+	}
 
-    imageStore(destinationDepth, destination, vec4(depth));
+	imageStore(destinationDepth, destination, vec4(depth));
 }

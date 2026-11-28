@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Asset/Format/adt.hpp"
+#include "Asset/Format/ADT/adt.hpp"
 
 #include <array>
 #include <cstddef>

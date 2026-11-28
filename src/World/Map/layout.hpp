@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Asset/Format/wdt.hpp"
+#include "Asset/Format/WDT/wdt.hpp"
 #include "Math/vector.hpp"
 
 #include <cstddef>

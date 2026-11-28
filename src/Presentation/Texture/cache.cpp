@@ -175,6 +175,8 @@ bool PresentationTextureCache::ready(const AssetId& asset) const {
 
 TextureFormat PresentationTextureCache::texture_format(const Blp::Format format) noexcept {
 	switch (format) {
+	case Blp::Format::bgra8:
+		return TextureFormat::bgra8Srgb;
 	case Blp::Format::bc1:
 		return TextureFormat::bc1Srgb;
 	case Blp::Format::bc2:

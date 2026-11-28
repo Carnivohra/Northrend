@@ -1,6 +1,6 @@
 #include "Config/config.hpp"
 
-#include "Asset/Format/wtf.hpp"
+#include "Asset/Format/WTF/wtf.hpp"
 
 #include <algorithm>
 #include <cctype>

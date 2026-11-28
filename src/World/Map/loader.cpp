@@ -1,6 +1,6 @@
 #include "World/Map/loader.hpp"
 
-#include "Asset/Format/dbc.hpp"
+#include "Asset/Format/DBC/dbc.hpp"
 #include "Asset/Stream/priority.hpp"
 #include "Asset/system.hpp"
 #include "Thread/pool.hpp"

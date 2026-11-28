@@ -1,18 +1,18 @@
-#include "Asset/Format/blp.hpp"
+#include "Asset/Format/BLP/blp.hpp"
 
 #include "Asset/bytes.hpp"
 #include "Asset/data.hpp"
 
 #include <algorithm>
 #include <bit>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <utility>
 
 namespace Northrend {
 
-Blp::Blp(std::shared_ptr<const AssetData> data) : data(std::move(data)) {
-	static constexpr std::uint32_t Magic = 0x32504C42;
+void Blp::parse_version2(const std::span<const std::byte> bytes) {
 	static constexpr std::uint32_t Version = 1;
 	static constexpr std::uint8_t Compressed = 2;
 	static constexpr std::uint8_t Dxt1 = 0;
@@ -22,32 +22,39 @@ Blp::Blp(std::shared_ptr<const AssetData> data) : data(std::move(data)) {
 	static constexpr std::size_t MipOffsetsOffset = 20;
 	static constexpr std::size_t MipSizesOffset = 84;
 
-	if (this->data == nullptr || this->data->size() < HeaderSize) {
+	if (bytes.size() < HeaderSize) {
 		throw std::invalid_argument("BLP2 data is truncated");
 	}
 
-	const std::span<const std::byte> bytes = this->data->bytes();
-
-	if (read_uint32(bytes, 0) != Magic || read_uint32(bytes, 4) != Version) {
+	if (read_uint32(bytes, 4) != Version) {
 		throw std::runtime_error("Unsupported BLP format");
 	}
 
-	if (std::to_integer<std::uint8_t>(bytes[8]) != Compressed) {
-		throw std::runtime_error("Unsupported BLP2 color encoding");
-	}
+	const auto encoding = std::to_integer<unsigned>(bytes[8]);
+	const auto alphaBits = std::to_integer<unsigned>(bytes[9]);
+	const bool indexed = encoding == 1;
 
-	switch (std::to_integer<std::uint8_t>(bytes[10])) {
-	case Dxt1:
-		this->pixelFormat = Format::bc1;
-		break;
-	case Dxt3:
-		this->pixelFormat = Format::bc2;
-		break;
-	case Dxt5:
-		this->pixelFormat = Format::bc3;
-		break;
-	default:
-		throw std::runtime_error("Unsupported BLP2 block compression format");
+	if (indexed || encoding == 3) {
+		this->pixelFormat = Format::bgra8;
+		if (indexed && alphaBits != 0 && alphaBits != 1 && alphaBits != 4 && alphaBits != 8) {
+			throw std::runtime_error("Unsupported BLP2 palette alpha depth");
+		}
+	} else if (encoding == Compressed) {
+		switch (std::to_integer<std::uint8_t>(bytes[10])) {
+		case Dxt1:
+			this->pixelFormat = Format::bc1;
+			break;
+		case Dxt3:
+			this->pixelFormat = Format::bc2;
+			break;
+		case Dxt5:
+			this->pixelFormat = Format::bc3;
+			break;
+		default:
+			throw std::runtime_error("Unsupported BLP2 block compression format");
+		}
+	} else {
+		throw std::runtime_error("Unsupported BLP2 color encoding");
 	}
 
 	this->imageWidth = read_uint32(bytes, 12);
@@ -65,7 +72,7 @@ Blp::Blp(std::shared_ptr<const AssetData> data) : data(std::move(data)) {
 		throw std::runtime_error("BLP2 contains too many mip levels");
 	}
 
-	std::size_t previousEnd = HeaderSize;
+	std::size_t previousEnd = HeaderSize + (indexed ? 256 * 4 : 0);
 	std::size_t validLevels = 0;
 
 	for (std::size_t mip = 0; mip < levels; ++mip) {
@@ -79,7 +86,12 @@ Blp::Blp(std::shared_ptr<const AssetData> data) : data(std::move(data)) {
 		const std::uint32_t width = std::max(this->imageWidth >> mip, std::uint32_t {1});
 		const std::uint32_t height = std::max(this->imageHeight >> mip, std::uint32_t {1});
 
-		const std::size_t expectedSize = this->mip_size(width, height);
+		const std::uint64_t pixels = static_cast<std::uint64_t>(width) * height;
+		if (this->pixelFormat == Format::bgra8 && pixels > std::numeric_limits<std::size_t>::max() / 4) {
+			throw std::runtime_error("BLP2 mip dimensions are too large");
+		}
+		const std::size_t expectedSize = indexed ? pixels + (pixels * alphaBits + 7) / 8 :
+												   this->mip_size(width, height);
 
 		if (offset < previousEnd || offset > bytes.size() || size > bytes.size() - offset) {
 			throw std::runtime_error("BLP2 mip " + std::to_string(mip) + " is invalid (offset " +
@@ -96,62 +108,27 @@ Blp::Blp(std::shared_ptr<const AssetData> data) : data(std::move(data)) {
 		}
 
 		this->mipData[mip] = bytes.subspan(offset, size);
+		if (indexed) {
+			const auto indices = this->mipData[mip].first(pixels);
+			const auto alpha = this->mipData[mip].subspan(pixels);
+			auto& output = this->decodedMips.emplace_back(pixels * 4);
+			for (std::size_t i = 0; i < pixels; ++i) {
+				const auto color = HeaderSize + 4 * std::to_integer<unsigned>(indices[i]);
+				std::copy_n(bytes.data() + color, 3, output.data() + i * 4);
+				unsigned opacity = 255;
+				if (alphaBits != 0) {
+					const unsigned mask = (1U << alphaBits) - 1;
+					const auto packed = std::to_integer<unsigned>(alpha[i / (8 / alphaBits)]);
+					opacity = ((packed >> ((i % (8 / alphaBits)) * alphaBits)) & mask) * 255 / mask;
+				}
+				output[i * 4 + 3] = static_cast<std::byte>(opacity);
+			}
+		}
 		previousEnd = offset + size;
 		++validLevels;
 	}
 
 	this->mipCount = static_cast<std::uint8_t>(validLevels);
-}
-
-Blp::Format Blp::format() const noexcept {
-	return this->pixelFormat;
-}
-
-std::uint32_t Blp::width() const noexcept {
-	return this->imageWidth;
-}
-
-std::uint32_t Blp::height() const noexcept {
-	return this->imageHeight;
-}
-
-std::size_t Blp::mip_count() const noexcept {
-	return this->mipCount;
-}
-
-std::uint32_t Blp::mip_width(const std::size_t mip) const {
-	if (mip >= this->mipCount) {
-		throw std::out_of_range("BLP2 mip level is outside the texture");
-	}
-
-	return std::max(this->imageWidth >> mip, std::uint32_t {1});
-}
-
-std::uint32_t Blp::mip_height(const std::size_t mip) const {
-	if (mip >= this->mipCount) {
-		throw std::out_of_range("BLP2 mip level is outside the texture");
-	}
-
-	return std::max(this->imageHeight >> mip, std::uint32_t {1});
-}
-
-std::span<const std::byte> Blp::mip_data(const std::size_t mip) const {
-	if (mip >= this->mipCount) {
-		throw std::out_of_range("BLP2 mip level is outside the texture");
-	}
-
-	return this->mipData[mip];
-}
-
-std::size_t Blp::mip_size(const std::uint32_t width, const std::uint32_t height) const noexcept {
-	const std::size_t blocksX = (static_cast<std::size_t>(width) + 3) / 4;
-	const std::size_t blocksY = (static_cast<std::size_t>(height) + 3) / 4;
-	const std::size_t bytesPerBlock = this->pixelFormat == Format::bc1 ? 8 : 16;
-	return blocksX * blocksY * bytesPerBlock;
-}
-
-std::uint32_t Blp::read_uint32(const std::span<const std::byte> bytes, const std::size_t offset) {
-	return read_little_endian<std::uint32_t>(bytes, offset, "BLP2 value exceeds the available data");
 }
 
 }

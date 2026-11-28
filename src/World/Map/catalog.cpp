@@ -1,6 +1,6 @@
 #include "World/Map/catalog.hpp"
 
-#include "Asset/Format/dbc.hpp"
+#include "Asset/Format/DBC/dbc.hpp"
 
 #include <algorithm>
 #include <stdexcept>

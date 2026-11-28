@@ -1,10 +1,31 @@
 #include "Asset/Chunk/reader.hpp"
 
+#include "Asset/bytes.hpp"
+
 #include <cstdint>
 #include <stdexcept>
 #include <string>
 
 namespace Northrend {
+
+std::uint32_t chunk_version(const std::span<const std::byte> bytes, const std::string_view format) {
+	static constexpr ChunkId VersionId {'R', 'E', 'V', 'M'};
+	ChunkReader reader(bytes);
+	std::optional<std::uint32_t> version;
+
+	while (const auto chunk = reader.next()) {
+		if (chunk->id() == VersionId) {
+			if (version || chunk->size() != sizeof(std::uint32_t)) {
+				throw std::runtime_error(std::string(format) + " version chunk is invalid");
+			}
+			version = read_little_endian<std::uint32_t>(chunk->bytes(), 0, "Invalid MVER chunk");
+		}
+	}
+	if (!version) {
+		throw std::runtime_error(std::string(format) + " is missing its format version");
+	}
+	return *version;
+}
 
 ChunkReader::ChunkReader(std::span<const std::byte> bytes) noexcept : data(bytes) {}
 

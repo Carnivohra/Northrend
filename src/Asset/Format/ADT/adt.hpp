@@ -67,6 +67,7 @@ public:
 		std::span<std::uint8_t, AlphaTexels> output) const;
 
 private:
+	void parse_version18(std::span<const std::byte> bytes);
 	static constexpr std::size_t LayerSize = 16;
 	static constexpr std::uint32_t LayerHasAlpha = 0x100;
 	static constexpr std::uint32_t LayerAlphaCompressed = 0x200;

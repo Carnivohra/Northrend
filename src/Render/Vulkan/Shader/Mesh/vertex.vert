@@ -12,9 +12,8 @@ layout(location = 0) out vec2 objectCoordinates;
 layout(location = 1) out vec3 worldNormal;
 
 void main() {
-    gl_Position =
-        frame.viewProjection * (transform * vec4(position, 1.0));
+	gl_Position = frame.viewProjection * (transform * vec4(position, 1.0));
 
-    objectCoordinates = textureCoordinates;
-    worldNormal = normalize(mat3(transform) * normal);
+	objectCoordinates = textureCoordinates;
+	worldNormal = normalize(mat3(transform) * normal);
 }

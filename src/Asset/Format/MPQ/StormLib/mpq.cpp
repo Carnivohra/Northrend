@@ -1,4 +1,4 @@
-#include "Asset/Format/mpq.hpp"
+#include "Asset/Format/MPQ/mpq.hpp"
 
 #include <StormLib.h>
 

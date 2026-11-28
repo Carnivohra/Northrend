@@ -83,7 +83,7 @@ std::size_t TextureData::mip_size(const std::uint32_t width, const std::uint32_t
 
 	if (this->pixelFormat == TextureFormat::r8Unorm) {
 		layerSize = static_cast<std::size_t>(width) * height;
-	} else if (this->pixelFormat == TextureFormat::rgba8Unorm) {
+	} else if (this->pixelFormat == TextureFormat::rgba8Unorm || this->pixelFormat == TextureFormat::bgra8Srgb) {
 		layerSize = static_cast<std::size_t>(width) * height * 4;
 	} else {
 		const std::size_t blocksX = (static_cast<std::size_t>(width) + 3) / 4;

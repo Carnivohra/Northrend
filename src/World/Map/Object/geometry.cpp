@@ -1,7 +1,7 @@
 #include "World/Map/Object/geometry.hpp"
 
-#include "Asset/Format/Wmo/group.hpp"
-#include "Asset/Format/Wmo/wmo.hpp"
+#include "Asset/Format/WMO/group.hpp"
+#include "Asset/Format/WMO/wmo.hpp"
 
 #include <algorithm>
 #include <cmath>
