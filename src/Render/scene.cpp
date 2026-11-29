@@ -77,6 +77,7 @@ RenderFrame RenderScene::frame() {
 		.visibilityRevision = this->visibilityRevision,
 		.clustersRevision = this->clustersRevision,
 		.sectionsRevision = this->sectionsRevision,
+		.groups = this->instanceGroups,
 		.camera = this->cachedCamera,
 		.view = this->cachedView,
 		.cameraRevision = this->cachedCameraRevision,

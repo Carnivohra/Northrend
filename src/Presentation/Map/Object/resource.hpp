@@ -31,6 +31,9 @@ public:
 	void store(MeshHandleAllocator& meshAllocator, MaterialHandleAllocator& materialAllocator,
 		PresentationMaterialCache& sharedMaterials, PresentationTextureCache& textures, Renderer& renderer);
 
+	[[nodiscard]] const std::shared_ptr<const MapObjectAsset>& model() const noexcept {
+		return objectModel;
+	}
 	[[nodiscard]] MeshHandle mesh() const noexcept;
 	[[nodiscard]] MaterialHandle material(std::size_t index) const noexcept;
 	[[nodiscard]] bool stored() const noexcept;

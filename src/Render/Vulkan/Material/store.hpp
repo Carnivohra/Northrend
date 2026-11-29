@@ -36,16 +36,27 @@ public:
 private:
 	void destroy() noexcept;
 
-	static constexpr std::size_t MaximumMaterials = 4096;
+	struct Pool {
+		VkDescriptorPool handle;
+		std::size_t used;
+	};
+	struct Retired {
+		std::uint64_t serial;
+		std::size_t pool;
+		VkDescriptorSet set;
+	};
+	[[nodiscard]] std::size_t available_pool();
+	static constexpr std::size_t MaterialsPerPool = 256;
 
 	VulkanDevice& device;
 	const VulkanTextureStore& textures;
 	std::vector<VkDescriptorSet> materials;
 	std::vector<MaterialProperties> materialProperties;
 	std::uint64_t currentRevision = 0;
-	std::vector<std::pair<std::uint64_t, VkDescriptorSet>> retired;
+	std::vector<Retired> retired;
+	std::vector<std::size_t> materialPools;
 	VkDescriptorSetLayout descriptorLayout = VK_NULL_HANDLE;
-	VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
+	std::vector<Pool> pools;
 	VkSampler textureSampler = VK_NULL_HANDLE;
 	VkSampler alphaSampler = VK_NULL_HANDLE;
 };

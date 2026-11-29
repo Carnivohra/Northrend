@@ -1,5 +1,6 @@
 #include "World/Map/Object/geometry.hpp"
 
+#include "Asset/Format/M2/m2.hpp"
 #include "Asset/Format/WMO/group.hpp"
 #include "Asset/Format/WMO/wmo.hpp"
 
@@ -7,6 +8,7 @@
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <meshoptimizer.h>
 #include <stdexcept>
 #include <tuple>
 
@@ -134,6 +136,68 @@ MapObjectGeometry::MapObjectGeometry(const Wmo& root, const std::span<const WmoG
 	for (std::size_t i = 0; i < uploadOrder.size(); ++i) {
 		this->meshSections[uploadOrder[i]].meshSection = static_cast<std::uint32_t>(i);
 	}
+}
+
+MapObjectGeometry::MapObjectGeometry(M2& model) : meshIndices(std::move(model.indices)) {
+	if (model.vertices.empty() || model.batches.empty()) {
+		return;
+	}
+	Vector3 minimum = model.vertices.front().position;
+	Vector3 maximum = minimum;
+	this->meshVertices.reserve(model.vertices.size());
+	for (const auto& vertex : model.vertices) {
+		const auto p = vertex.position;
+		minimum = {std::min(minimum.x, p.x), std::min(minimum.y, p.y), std::min(minimum.z, p.z)};
+		maximum = {std::max(maximum.x, p.x), std::max(maximum.y, p.y), std::max(maximum.z, p.z)};
+		this->meshVertices.push_back(MeshVertex {
+			.position = p,
+			.normal =
+				{encode_normal(vertex.normal.x), encode_normal(vertex.normal.y), encode_normal(vertex.normal.z), 0},
+			.textureCoordinates = vertex.uv
+		});
+	}
+	this->simplified.reserve(model.batches.size());
+	std::vector<std::uint16_t> reduced;
+	for (const auto& batch : model.batches) {
+		auto& ranges = this->simplified.emplace_back();
+		for (std::size_t lod = 0; lod < ranges.size(); ++lod) {
+			auto& range = ranges[lod];
+			range = {batch.firstIndex, batch.indexCount};
+			if (batch.indexCount < 36) {
+				continue;
+			}
+			reduced.resize(batch.indexCount);
+			constexpr std::array<float, 5> weights {0.1F, 0.1F, 0.1F, 0.2F, 0.2F};
+			static_assert(offsetof(M2::Vertex, uv) == offsetof(M2::Vertex, normal) + sizeof(float) * 3);
+			const auto& vertex = model.vertices.front();
+			float error = 0;
+			const auto size = meshopt_simplifyWithAttributes(reduced.data(), meshIndices.data() + batch.firstIndex,
+				batch.indexCount, &vertex.position.x, model.vertices.size(), sizeof(vertex), &vertex.normal.x,
+				sizeof(vertex), weights.data(), weights.size(), nullptr,
+				std::max<std::size_t>(6, batch.indexCount / (lod ? 32 : 6)), lod ? 0.16F : 0.035F,
+				meshopt_SimplifyPermissive | meshopt_SimplifySparse | (lod ? meshopt_SimplifyPrune : 0), &error);
+			if (size && size < batch.indexCount) {
+				this->detailErrors[lod] = std::max(this->detailErrors[lod], error);
+				if (meshIndices.size() + size > std::numeric_limits<std::uint32_t>::max()) {
+					throw std::overflow_error("M2 LOD index range overflow");
+				}
+				range = {static_cast<std::uint32_t>(meshIndices.size()), static_cast<std::uint32_t>(size)};
+				meshIndices.insert(meshIndices.end(), reduced.begin(), reduced.begin() + size);
+			}
+		}
+		const auto section = static_cast<std::uint32_t>(this->meshSections.size());
+		this->meshSections.push_back({batch.firstIndex, batch.indexCount, 0, section, section});
+	}
+	this->renderClusters.push_back({minimum, maximum, 0, static_cast<std::uint32_t>(this->meshSections.size())});
+}
+
+std::span<const std::uint16_t> MapObjectGeometry::section_indices(const MapObjectSection& section,
+	const std::size_t level) const {
+	if (level == 0) {
+		return this->indices().subspan(section.firstIndex, section.indexCount);
+	}
+	const auto range = this->simplified.at(section.meshSection).at(level - 1);
+	return this->indices().subspan(range.first, range.count);
 }
 
 std::span<const MeshVertex> MapObjectGeometry::vertices() const noexcept {

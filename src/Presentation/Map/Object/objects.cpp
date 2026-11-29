@@ -1,5 +1,6 @@
 #include "Presentation/Map/Object/objects.hpp"
 
+#include "Presentation/Map/visibility.hpp"
 #include "Presentation/Texture/cache.hpp"
 #include "Render/camera.hpp"
 #include "Render/frustum.hpp"
@@ -36,7 +37,7 @@ void PresentationMapObjects::load(const std::size_t x, const std::size_t y, cons
 
 void PresentationMapObjects::unload(const std::size_t x, const std::size_t y, MeshHandleAllocator& meshAllocator,
 	MaterialHandleAllocator& materialAllocator, PresentationTextureCache& textures, Renderer& renderer,
-	RenderScene& scene) {
+	RenderScene& scene, MapVisibility& tiles) {
 	if (x >= TileGrid::Size || y >= TileGrid::Size) {
 		return;
 	}
@@ -50,23 +51,34 @@ void PresentationMapObjects::unload(const std::size_t x, const std::size_t y, Me
 		}
 		if (resident.instance) {
 			resident.instance->remove(scene);
-			this->release(resident.instance->model(), meshAllocator, materialAllocator, textures, renderer);
+			tiles.remove(resident.slot.tile);
+			auto* moved = this->worldInstances.back();
+			moved->slot.index = resident.slot.index;
+			this->worldInstances[resident.slot.index] = moved;
+			this->worldInstances.pop_back();
+		} else if (resident.prepared && resident.resource) {
+			this->doodads.remove(*resident.resource, resident.slot, tiles);
+		}
+		if (resident.resource) {
+			this->release(resident.resource->model(), meshAllocator, materialAllocator, textures, renderer);
 		}
 		this->residents.erase(entry->first);
 	}
 
 	tile.placements.clear();
+	tile.preparedCount = 0;
 	this->visibilityDirty = true;
 }
 
 void PresentationMapObjects::clear(MeshHandleAllocator& meshAllocator, MaterialHandleAllocator& materialAllocator,
-	PresentationTextureCache& textures, Renderer& renderer, RenderScene& scene) {
+	PresentationTextureCache& textures, Renderer& renderer, RenderScene& scene, MapVisibility& tiles) {
 	for (std::size_t tile = 0; tile < this->tiles.size(); ++tile) {
 		const std::size_t x = tile % TileGrid::Size;
 		const std::size_t y = tile / TileGrid::Size;
-		this->unload(x, y, meshAllocator, materialAllocator, textures, renderer, scene);
+		this->unload(x, y, meshAllocator, materialAllocator, textures, renderer, scene, tiles);
 	}
 
+	scene.instance_groups() = RenderInstanceGroups {.revision = scene.instance_groups().revision + 1};
 	this->resources.clear();
 	this->cameraRevision = 0;
 	this->visibleInstances = 0;
@@ -78,7 +90,7 @@ void PresentationMapObjects::clear(MeshHandleAllocator& meshAllocator, MaterialH
 
 bool PresentationMapObjects::prepare(const std::size_t x, const std::size_t y, const MapTile& tile, std::size_t& budget,
 	MeshHandleAllocator& meshAllocator, MaterialHandleAllocator& materialAllocator, PresentationTextureCache& textures,
-	Renderer& renderer, RenderScene& scene) {
+	Renderer& renderer, RenderScene& scene, MapVisibility& tiles) {
 	if (x >= TileGrid::Size || y >= TileGrid::Size) {
 		return true;
 	}
@@ -86,20 +98,22 @@ bool PresentationMapObjects::prepare(const std::size_t x, const std::size_t y, c
 	auto& destination = this->tiles[index(x, y)];
 
 	if (destination.placements.size() != tile.objects().size()) {
-		this->unload(x, y, meshAllocator, materialAllocator, textures, renderer, scene);
+		this->unload(x, y, meshAllocator, materialAllocator, textures, renderer, scene, tiles);
 		this->load(x, y, tile);
 	}
 
 	bool ready = true;
 
-	for (auto* entry : destination.placements) {
+	for (std::size_t i = destination.preparedCount; i < destination.placements.size(); ++i) {
+		auto* entry = destination.placements[i];
 		auto& [placement, resident] = *entry;
 
 		if (resident.prepared) {
+			std::swap(destination.placements[destination.preparedCount++], destination.placements[i]);
 			continue;
 		}
 
-		if (!resident.instance) {
+		if (!resident.resource) {
 			if (!placement.object.ready()) {
 				ready = false;
 				continue;
@@ -118,10 +132,10 @@ bool PresentationMapObjects::prepare(const std::size_t x, const std::size_t y, c
 					continue;
 				}
 
-				resident.instance.emplace(model, placement);
 				if (this->retain(model, textures, renderer)) {
 					--budget;
 				}
+				resident.resource = this->resources.at(model.get()).get();
 			} catch (...) {
 				resident.instance.reset();
 				resident.prepared = true;
@@ -129,7 +143,7 @@ bool PresentationMapObjects::prepare(const std::size_t x, const std::size_t y, c
 			}
 		}
 
-		auto& resource = *this->resources.at(resident.instance->model().get());
+		auto& resource = *resident.resource;
 
 		if (!resource.stored()) {
 			if (budget == 0 || !resource.ready(textures)) {
@@ -141,7 +155,22 @@ bool PresentationMapObjects::prepare(const std::size_t x, const std::size_t y, c
 			--budget;
 		}
 
-		resident.instance->publish(resource, scene);
+		if (placement.boundsFromModel) {
+			this->doodads.add(resource, placement, index(x, y), resident.slot, tiles);
+		} else {
+			auto instance = std::make_unique<PresentationMapObjectInstance>(resource.model(), placement);
+			this->worldInstances.push_back(&resident);
+			try {
+				instance->publish(resource, scene);
+			} catch (...) {
+				this->worldInstances.pop_back();
+				throw;
+			}
+			resident.slot = {index(x, y), this->worldInstances.size() - 1};
+			tiles.add(resident.slot.tile, instance->minimum(), instance->maximum());
+			resident.instance = std::move(instance);
+		}
+		std::swap(destination.placements[destination.preparedCount++], destination.placements[i]);
 		resident.prepared = true;
 		this->visibilityDirty = true;
 	}
@@ -149,7 +178,8 @@ bool PresentationMapObjects::prepare(const std::size_t x, const std::size_t y, c
 	return ready;
 }
 
-void PresentationMapObjects::update(const Camera& camera, const int width, const int height, RenderScene& scene) {
+void PresentationMapObjects::update(const Camera& camera, const int width, const int height, RenderScene& scene,
+	const MapVisibility& tiles) {
 	if (width <= 0 || height <= 0 ||
 		(!this->visibilityDirty && camera.revision == this->cameraRevision && width == this->viewportWidth &&
 			height == this->viewportHeight)) {
@@ -161,14 +191,16 @@ void PresentationMapObjects::update(const Camera& camera, const int width, const
 	const auto cullingStart = std::chrono::steady_clock::now();
 #endif
 
-	const float aspectRatio = static_cast<float>(width) / static_cast<float>(height);
-	const Frustum frustum(camera.projection(aspectRatio) * camera.view());
+	const Frustum& frustum = tiles.frustum();
 	std::size_t visibleInstances = 0;
 	std::size_t visibleSections = 0;
 
-	for (auto& [placement, resident] : this->residents) {
+	this->doodads.update(scene.instance_groups(), tiles, camera, width, height);
+	for (const auto* object : this->worldInstances) {
+		const auto& resident = *object;
 		if (resident.instance && resident.instance->section_count() != 0) {
-			const bool inView = frustum.intersects(resident.instance->minimum(), resident.instance->maximum());
+			const bool inView = frustum.intersects(resident.instance->minimum(), resident.instance->maximum(),
+				tiles.planes(resident.slot.tile));
 			visibleSections += resident.instance->update_visibility(frustum, inView, scene);
 			visibleInstances += inView;
 		}

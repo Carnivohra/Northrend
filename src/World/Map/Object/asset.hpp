@@ -13,6 +13,7 @@ namespace Northrend {
 
 class MapObjectAsset final {
 public:
+	explicit MapObjectAsset(M2&& model);
 	MapObjectAsset(const Wmo& root, std::span<const WmoGroup> groups, std::stop_token stopToken = {});
 
 	[[nodiscard]] const MapObjectGeometry& geometry() const noexcept;

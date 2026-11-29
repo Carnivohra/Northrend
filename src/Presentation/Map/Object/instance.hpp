@@ -12,6 +12,7 @@
 namespace Northrend {
 
 struct MapObjectPlacement;
+class PresentationDoodads;
 class Frustum;
 class RenderScene;
 class PresentationMapObjectResource;
@@ -36,6 +37,7 @@ public:
 	}
 
 private:
+	friend class PresentationDoodads;
 	struct Cluster final {
 		Vector3 minimum;
 		Vector3 maximum;
@@ -58,6 +60,7 @@ private:
 	Vector3 maximumBounds;
 	std::vector<Cluster> clusters;
 	std::vector<Entity> entities;
+	bool inView = false;
 };
 
 }

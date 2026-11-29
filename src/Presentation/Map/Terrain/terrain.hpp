@@ -16,6 +16,7 @@ namespace Northrend {
 
 struct Camera;
 class MapTile;
+class MapVisibility;
 class TerrainPayload;
 class MaterialHandleAllocator;
 class MeshHandleAllocator;
@@ -27,13 +28,14 @@ class PresentationTerrain final {
 public:
 	void load(std::size_t x, std::size_t y, const MapTile& tile, const TerrainPayload& payload,
 		MeshHandleAllocator& meshAllocator, MaterialHandleAllocator& materialAllocator,
-		PresentationTextureCache& textures, Renderer& renderer, RenderScene& scene);
+		PresentationTextureCache& textures, Renderer& renderer, RenderScene& scene, MapVisibility& tiles);
 	void unload(std::size_t x, std::size_t y, MeshHandleAllocator& meshAllocator,
 		MaterialHandleAllocator& materialAllocator, PresentationTextureCache& textures, Renderer& renderer,
-		RenderScene& scene);
+		RenderScene& scene, MapVisibility& tiles);
 	void clear(MeshHandleAllocator& meshAllocator, MaterialHandleAllocator& materialAllocator,
-		PresentationTextureCache& textures, Renderer& renderer, RenderScene& scene);
-	void update(const Camera& camera, int width, int height, Renderer& renderer, RenderScene& scene);
+		PresentationTextureCache& textures, Renderer& renderer, RenderScene& scene, MapVisibility& tiles);
+	void update(const Camera& camera, int width, int height, Renderer& renderer, RenderScene& scene,
+		const MapVisibility& tiles);
 
 private:
 	[[nodiscard]] static constexpr std::size_t index(const std::size_t x, const std::size_t y) noexcept {
@@ -41,7 +43,7 @@ private:
 	}
 
 	void release(std::size_t tile, MeshHandleAllocator& meshAllocator, MaterialHandleAllocator& materialAllocator,
-		PresentationTextureCache& textures, Renderer& renderer, RenderScene& scene);
+		PresentationTextureCache& textures, Renderer& renderer, RenderScene& scene, MapVisibility& tiles);
 	void activate(std::size_t tile) noexcept;
 	void deactivate(std::size_t tile) noexcept;
 	[[nodiscard]] static std::uint8_t select_level(float projectedSizeSquared, std::uint8_t current) noexcept;

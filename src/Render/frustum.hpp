@@ -14,8 +14,10 @@ public:
 	using PlaneMask = std::uint8_t;
 	static constexpr PlaneMask AllPlanes = (1U << 6) - 1;
 	static constexpr PlaneMask Outside = 1U << 6;
-	[[nodiscard]] PlaneMask intersecting_planes(const Vector3& minimum, const Vector3& maximum) const noexcept;
-	[[nodiscard]] bool intersects(const Vector3& minimum, const Vector3& maximum, PlaneMask planes) const noexcept;
+	[[nodiscard]] PlaneMask intersecting_planes(const Vector3& minimum, const Vector3& maximum, float margin = Margin,
+		PlaneMask planes = AllPlanes) const noexcept;
+	[[nodiscard]] bool intersects(const Vector3& minimum, const Vector3& maximum, PlaneMask planes,
+		float margin = Margin) const noexcept;
 
 	explicit Frustum(const Matrix4& matrix) noexcept;
 

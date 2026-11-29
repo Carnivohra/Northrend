@@ -56,8 +56,9 @@ bool VulkanDrawBatch::update(const std::size_t imageIndex, const RenderFrame& fr
 	const VisibilityKey visible {instanceKey, frame.visibilityRevision, occlusionRevision};
 	auto& image = this->images[imageIndex];
 
-	if (this->visibilityKey == visible && this->worldKey && this->worldKey->sections == frame.sectionsRevision &&
-		image.visibleVersion == this->visibleVersion && image.worldVersion == this->worldVersion) {
+	if (image.groupsRevision == frame.groups.revision && this->visibilityKey == visible && this->worldKey &&
+		this->worldKey->sections == frame.sectionsRevision && image.visibleVersion == this->visibleVersion &&
+		image.worldVersion == this->worldVersion) {
 		return false;
 	}
 
@@ -121,6 +122,11 @@ bool VulkanDrawBatch::update(const std::size_t imageIndex, const RenderFrame& fr
 		image.pendingTransforms = {};
 	}
 
+	if (image.groupsRevision != frame.groups.revision) {
+		this->upload(image.groupTransforms, std::as_bytes(std::span(frame.groups.transforms)),
+			VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+		image.groupsRevision = frame.groups.revision;
+	}
 	image.visibleVersion = this->visibleVersion;
 	image.worldVersion = this->worldVersion;
 
@@ -186,17 +192,16 @@ void VulkanDrawBatch::prepare_instances(const RenderFrame& frame, const VulkanMe
 				auto& head = batch.instances[first];
 				std::size_t end = first + 1;
 
-				if (head.blendMode < 2) {
-					while (end < batch.instances.size()) {
-						const auto& next = batch.instances[end].draw;
+				// Adjacent identical draws can share one instanced draw in their existing order.
+				while (end < batch.instances.size()) {
+					const auto& next = batch.instances[end].draw;
 
-						if (next.material != head.draw.material || next.vertexOffset != head.draw.vertexOffset ||
-							next.firstIndex != head.draw.firstIndex || next.indexCount != head.draw.indexCount) {
-							break;
-						}
-
-						++end;
+					if (next.material != head.draw.material || next.vertexOffset != head.draw.vertexOffset ||
+						next.firstIndex != head.draw.firstIndex || next.indexCount != head.draw.indexCount) {
+						break;
 					}
+
+					++end;
 				}
 
 				if (end - first > std::numeric_limits<std::uint32_t>::max() - this->transforms.size()) {
@@ -355,10 +360,11 @@ void VulkanDrawBatch::draw_world(const VkCommandBuffer commandBuffer, const std:
 }
 
 void VulkanDrawBatch::draw_transformed(const VkCommandBuffer commandBuffer, const std::size_t imageIndex,
-	const VulkanMeshStore& meshes, const VulkanMaterialStore& materials, VulkanMeshPipeline& pipeline) const noexcept {
+	const VulkanMeshStore& meshes, const VulkanMaterialStore& materials, VulkanMeshPipeline& pipeline,
+	const RenderInstanceGroups& groups) const noexcept {
 	const ImageBuffers& source = this->images[imageIndex];
 
-	if (this->transforms.empty()) {
+	if (this->transforms.empty() && groups.transforms.empty()) {
 		return;
 	}
 
@@ -404,6 +410,18 @@ void VulkanDrawBatch::draw_transformed(const VkCommandBuffer commandBuffer, cons
 			}
 		}
 
+		std::uint64_t doodadTriangles = 0;
+		for (const auto& sections : {std::span(groups.opaque), std::span(groups.blended)}) {
+			for (const auto& section : sections) {
+				if (const auto* mesh = meshes.find(section.mesh)) {
+					doodadTriangles += static_cast<std::uint64_t>(
+										   mesh->draw(section.section, section.level).indexCount) *
+						section.count / 3;
+				}
+			}
+		}
+		Log::info("M2 draw: calls=", groups.opaque.size() + groups.blended.size(), " blended=", groups.blended.size(),
+			" transforms=", groups.transforms.size(), " triangles=", doodadTriangles);
 		Log::info("WMO draw: calls=", calls, " triangles=", triangles, " materials=", materialSwitches,
 			" pipelines=", pipelineSwitches, " culling=", cullingSwitches);
 	}
@@ -411,6 +429,31 @@ void VulkanDrawBatch::draw_transformed(const VkCommandBuffer commandBuffer, cons
 
 	constexpr VkDeviceSize offsets[] {0, 0};
 	TransformedState state;
+	const auto drawGroups = [&](const std::vector<InstancedSection>& sections) {
+		std::size_t lastPage = std::numeric_limits<std::size_t>::max();
+		VkIndexType lastIndexType = VK_INDEX_TYPE_MAX_ENUM;
+		for (const auto& section : sections) {
+			const auto* mesh = meshes.find(section.mesh);
+			if (!mesh) {
+				continue;
+			}
+			if (mesh->page() != lastPage) {
+				const VkBuffer buffers[] {meshes.buffer(mesh->page()), source.groupTransforms->handle()};
+				vkCmdBindVertexBuffers(commandBuffer, 0, 2, buffers, offsets);
+			}
+			if (mesh->page() != lastPage || mesh->index_type() != lastIndexType) {
+				lastPage = mesh->page();
+				lastIndexType = mesh->index_type();
+				vkCmdBindIndexBuffer(commandBuffer, meshes.buffer(lastPage), 0, lastIndexType);
+			}
+			auto draw = mesh->draw(section.section, section.level);
+			draw.firstInstance = section.first;
+			draw.instanceCount = section.count;
+			draw.material = section.material;
+			draw_transformed_group(commandBuffer, std::span(&draw, 1), materials, pipeline, state);
+		}
+	};
+	drawGroups(groups.opaque);
 
 	for (std::size_t page = 0; page < meshes.page_count(); ++page) {
 		const auto& unsigned16 = this->pages[page][0].visible;
@@ -434,6 +477,7 @@ void VulkanDrawBatch::draw_transformed(const VkCommandBuffer commandBuffer, cons
 			draw_transformed_group(commandBuffer, unsigned32, materials, pipeline, state);
 		}
 	}
+	drawGroups(groups.blended);
 }
 
 VkDeviceSize VulkanDrawBatch::capacity(const VkDeviceSize current, const VkDeviceSize required) {
@@ -605,8 +649,9 @@ void VulkanDrawBatch::draw_world_groups(const VkCommandBuffer commandBuffer, con
 	}
 }
 
-void VulkanDrawBatch::draw_transformed_group(const VkCommandBuffer commandBuffer, const std::vector<VulkanDraw>& draws,
-	const VulkanMaterialStore& materials, VulkanMeshPipeline& pipeline, TransformedState& state) noexcept {
+void VulkanDrawBatch::draw_transformed_group(const VkCommandBuffer commandBuffer,
+	const std::span<const VulkanDraw> draws, const VulkanMaterialStore& materials, VulkanMeshPipeline& pipeline,
+	TransformedState& state) noexcept {
 	const VkPipelineLayout pipelineLayout = pipeline.pipeline_layout();
 
 	for (const VulkanDraw& draw : draws) {

@@ -2,6 +2,7 @@
 
 #include "Math/matrix.hpp"
 #include "Render/Material/data.hpp"
+#include "Render/instances.hpp"
 #include "Render/Vulkan/Draw/draw.hpp"
 #include "Render/Vulkan/Draw/instance.hpp"
 
@@ -42,7 +43,8 @@ public:
 	void draw_world(VkCommandBuffer commandBuffer, std::size_t imageIndex, const VulkanMeshStore& meshes,
 		const VulkanMaterialStore& materials, const VulkanMeshPipeline& pipeline) const noexcept;
 	void draw_transformed(VkCommandBuffer commandBuffer, std::size_t imageIndex, const VulkanMeshStore& meshes,
-		const VulkanMaterialStore& materials, VulkanMeshPipeline& pipeline) const noexcept;
+		const VulkanMaterialStore& materials, VulkanMeshPipeline& pipeline,
+		const RenderInstanceGroups& groups) const noexcept;
 
 private:
 	struct WorldState final {
@@ -78,6 +80,8 @@ private:
 	struct ImageBuffers {
 		std::unique_ptr<VulkanBuffer> transformBuffer;
 		std::unique_ptr<VulkanBuffer> indirectBuffer;
+		std::unique_ptr<VulkanBuffer> groupTransforms;
+		std::uint64_t groupsRevision = 0;
 		std::uint64_t worldVersion = 0;
 		std::uint64_t visibleVersion = 0;
 		TransformRange pendingTransforms;
@@ -117,7 +121,7 @@ private:
 	void draw_world_groups(VkCommandBuffer commandBuffer, const std::vector<WorldGroup>& groups,
 		const ImageBuffers& source, const VulkanMaterialStore& materials, const VulkanMeshPipeline& pipeline,
 		WorldState& state) const noexcept;
-	static void draw_transformed_group(VkCommandBuffer commandBuffer, const std::vector<VulkanDraw>& draws,
+	static void draw_transformed_group(VkCommandBuffer commandBuffer, std::span<const VulkanDraw> draws,
 		const VulkanMaterialStore& materials, VulkanMeshPipeline& pipeline, TransformedState& state) noexcept;
 
 	VulkanDevice& device;

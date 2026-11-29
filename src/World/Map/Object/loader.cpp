@@ -1,5 +1,6 @@
 #include "World/Map/Object/loader.hpp"
 
+#include "Asset/Format/M2/m2.hpp"
 #include "Asset/Format/WMO/group.hpp"
 #include "Asset/system.hpp"
 #include "Thread/pool.hpp"
@@ -24,7 +25,15 @@ MapObjectLoader::~MapObjectLoader() {
 
 MapObjectHandle MapObjectLoader::reference(const std::string_view asset, const AssetPriority priority,
 	const std::uint32_t generation) {
-	AssetId identifier(asset);
+	std::string path(asset);
+	const auto dot = path.find_last_of('.');
+	if (dot != std::string::npos) {
+		const auto extension = key(std::string_view(path).substr(dot));
+		if (extension == ".mdx" || extension == ".mdl" || extension == ".m2") {
+			path.replace(dot, std::string::npos, ".m2");
+		}
+	}
+	AssetId identifier(path);
 	const std::string identifierKey = key(identifier.path());
 	const std::scoped_lock lock(this->referenceMutex);
 
@@ -115,6 +124,12 @@ void MapObjectLoader::tick() {
 					continue;
 				}
 
+				if (entry.state->asset().path().ends_with(".m2")) {
+					entry.groupRequests.push_back(
+						this->assets.request(group_asset(entry.state->asset(), 0), entry.priority));
+					entry.phase = Phase::groupsLoading;
+					break;
+				}
 				entry.work = this->threadPool.submit(entry.priority, [&entry](const std::stop_token stopToken) {
 					if (!stopToken.stop_requested()) {
 						entry.root = std::make_unique<Wmo>(entry.rootRequest.data());
@@ -150,6 +165,12 @@ void MapObjectLoader::tick() {
 						return;
 					}
 
+					if (!entry.root) {
+						const auto model = entry.rootRequest.data();
+						const auto skin = entry.groupRequests.front().data();
+						entry.result = std::make_shared<MapObjectAsset>(M2(model->bytes(), skin->bytes()));
+						return;
+					}
 					std::vector<WmoGroup> groups;
 					groups.reserve(entry.groupRequests.size());
 
@@ -220,6 +241,10 @@ std::string MapObjectLoader::key(const std::string_view asset) {
 
 AssetId MapObjectLoader::group_asset(const AssetId& root, const std::size_t group) {
 	std::string path(root.path());
+	if (path.ends_with(".m2")) {
+		path.replace(path.size() - 3, 3, "00.skin");
+		return AssetId(path);
+	}
 
 	if (path.size() < 4 || path[path.size() - 4] != '.' ||
 		std::tolower(static_cast<unsigned char>(path[path.size() - 3])) != 'w' ||

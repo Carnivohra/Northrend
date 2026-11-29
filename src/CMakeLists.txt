@@ -30,6 +30,8 @@ target_sources(Northrend
     App/app.cpp
     Asset/bytes.hpp
     Asset/Chunk/reader.cpp
+    Asset/Format/M2/m2.cpp
+    Asset/Format/M2/V264/m2.cpp
     Asset/Format/ADT/adt.cpp
     Asset/Format/ADT/V18/adt.cpp
     Asset/Format/BLP/blp.cpp
@@ -63,7 +65,9 @@ target_sources(Northrend
     Math/Glm/matrix.hpp
     Math/matrix.cpp
     Presentation/Map/map.cpp
+    Presentation/Map/visibility.cpp
     Presentation/Material/cache.cpp
+    Presentation/Map/Object/doodads.cpp
     Presentation/Map/Object/instance.cpp
     Presentation/Map/Object/objects.cpp
     Presentation/Map/Object/resource.cpp
@@ -117,6 +121,7 @@ target_sources(Northrend
       Asset/Chunk/chunk.hpp
       Asset/Chunk/id.hpp
       Asset/Chunk/reader.hpp
+      Asset/Format/M2/m2.hpp
       Asset/Format/ADT/adt.hpp
       Asset/Format/BLP/blp.hpp
       Asset/Format/DBC/dbc.hpp
@@ -167,7 +172,9 @@ target_sources(Northrend
       Math/quaternion.hpp
       Math/vector.hpp
       Presentation/Map/map.hpp
+      Presentation/Map/visibility.hpp
       Presentation/Material/cache.hpp
+      Presentation/Map/Object/doodads.hpp
       Presentation/Map/Object/instance.hpp
       Presentation/Map/Object/objects.hpp
       Presentation/Map/Object/resource.hpp
@@ -187,6 +194,7 @@ target_sources(Northrend
       Render/frame.hpp
       Render/frustum.hpp
       Render/instance.hpp
+      Render/instances.hpp
       Render/light.hpp
       Render/Material/allocator.hpp
       Render/Material/data.hpp
@@ -274,6 +282,7 @@ target_link_libraries(Northrend
     flecs::flecs_static
   PRIVATE
     glm::glm
+    meshoptimizer
     StormLib::storm
     Threads::Threads
     ${NORTHREND_PLATFORM_LIBRARIES}

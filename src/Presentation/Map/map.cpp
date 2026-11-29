@@ -7,6 +7,12 @@
 #include "World/Map/Tile/change.hpp"
 #include "World/Map/Tile/tile.hpp"
 
+#ifdef NORTHREND_GPU_PROFILING
+#include "Debug/timing.hpp"
+
+#include <chrono>
+#endif
+
 #include <algorithm>
 #include <utility>
 
@@ -31,8 +37,8 @@ void PresentationMap::apply(TileChange change, MeshHandleAllocator& meshAllocato
 
 	if (change.kind() == TileChange::Kind::unloaded) {
 		if (this->tiles[tile]) {
-			this->terrain.unload(x, y, meshAllocator, materialAllocator, textures, renderer, scene);
-			this->objects.unload(x, y, meshAllocator, materialAllocator, textures, renderer, scene);
+			this->terrain.unload(x, y, meshAllocator, materialAllocator, textures, renderer, scene, this->visibility);
+			this->objects.unload(x, y, meshAllocator, materialAllocator, textures, renderer, scene, this->visibility);
 			release_textures(*this->tiles[tile], textures, renderer);
 		}
 
@@ -51,8 +57,8 @@ void PresentationMap::apply(TileChange change, MeshHandleAllocator& meshAllocato
 	}
 
 	if (this->tiles[tile]) {
-		this->terrain.unload(x, y, meshAllocator, materialAllocator, textures, renderer, scene);
-		this->objects.unload(x, y, meshAllocator, materialAllocator, textures, renderer, scene);
+		this->terrain.unload(x, y, meshAllocator, materialAllocator, textures, renderer, scene, this->visibility);
+		this->objects.unload(x, y, meshAllocator, materialAllocator, textures, renderer, scene, this->visibility);
 		release_textures(*this->tiles[tile], textures, renderer);
 	}
 
@@ -97,7 +103,7 @@ void PresentationMap::prepare(MeshHandleAllocator& meshAllocator, MaterialHandle
 		const auto tile = *it;
 
 		if (this->objects.prepare(tile % TileGrid::Size, tile / TileGrid::Size, *this->tiles[tile], objectBudget,
-				meshAllocator, materialAllocator, textures, renderer, scene)) {
+				meshAllocator, materialAllocator, textures, renderer, scene, this->visibility)) {
 			it = this->objectPending.erase(it);
 		} else {
 			++it;
@@ -124,7 +130,7 @@ void PresentationMap::prepare(MeshHandleAllocator& meshAllocator, MaterialHandle
 		const std::size_t x = tile % TileGrid::Size;
 		const std::size_t y = tile / TileGrid::Size;
 		this->terrain.load(x, y, *this->tiles[tile], *this->payloads[tile], meshAllocator, materialAllocator, textures,
-			renderer, scene);
+			renderer, scene, this->visibility);
 		this->payloads[tile].reset();
 		++prepared;
 		it = this->pending.erase(it);
@@ -143,8 +149,8 @@ void PresentationMap::clear(MeshHandleAllocator& meshAllocator, MaterialHandleAl
 void PresentationMap::reset(const std::uint32_t generation, MeshHandleAllocator& meshAllocator,
 	MaterialHandleAllocator& materialAllocator, PresentationTextureCache& textures, Renderer& renderer,
 	RenderScene& scene) {
-	this->terrain.clear(meshAllocator, materialAllocator, textures, renderer, scene);
-	this->objects.clear(meshAllocator, materialAllocator, textures, renderer, scene);
+	this->terrain.clear(meshAllocator, materialAllocator, textures, renderer, scene, this->visibility);
+	this->objects.clear(meshAllocator, materialAllocator, textures, renderer, scene, this->visibility);
 	this->tiles.fill(nullptr);
 
 	for (std::unique_ptr<TerrainPayload>& payload : this->payloads) {
@@ -160,8 +166,23 @@ void PresentationMap::reset(const std::uint32_t generation, MeshHandleAllocator&
 
 void PresentationMap::update(const Camera& camera, const int width, const int height, Renderer& renderer,
 	RenderScene& scene) {
-	this->terrain.update(camera, width, height, renderer, scene);
-	this->objects.update(camera, width, height, scene);
+	if (width <= 0 || height <= 0) {
+		return;
+	}
+
+#ifdef NORTHREND_GPU_PROFILING
+	static Timing cullingTiming;
+	const auto start = std::chrono::steady_clock::now();
+#endif
+	this->visibility.update(camera, width, height);
+	this->terrain.update(camera, width, height, renderer, scene, this->visibility);
+	this->objects.update(camera, width, height, scene, this->visibility);
+#ifdef NORTHREND_GPU_PROFILING
+	const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start);
+	if (const auto summary = cullingTiming.record(elapsed.count())) {
+		Timing::write("CPU map culling", *summary);
+	}
+#endif
 }
 
 void PresentationMap::retain_textures(const MapTile& tile, PresentationTextureCache& textures, Renderer& renderer) {

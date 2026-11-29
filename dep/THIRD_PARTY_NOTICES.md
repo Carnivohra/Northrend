@@ -39,6 +39,13 @@ licensed under the BSD 3-Clause license.
 - License: MIT OR Happy Bunny License
 - License text: [dep/GLM/LICENSE](GLM/LICENSE)
 
+## meshoptimizer
+
+- Version: 0.25
+- Source: <https://github.com/zeux/meshoptimizer>
+- License: MIT
+- License text: [dep/meshoptimizer/LICENSE](meshoptimizer/LICENSE)
+
 ## StormLib
 
 - Version: 9.40

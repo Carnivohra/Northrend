@@ -2,7 +2,7 @@
 
 #include "Render/camera.hpp"
 #include "Render/Cluster/instance.hpp"
-#include "Render/instance.hpp"
+#include "Render/instances.hpp"
 #include "Render/light.hpp"
 #include "Render/sections.hpp"
 
@@ -21,6 +21,7 @@ struct RenderFrame final {
 	std::uint64_t visibilityRevision;
 	std::uint64_t clustersRevision;
 	std::uint64_t sectionsRevision;
+	const RenderInstanceGroups& groups;
 	const Camera& camera;
 	const Matrix4& view;
 	std::uint64_t cameraRevision;

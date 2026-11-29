@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Presentation/Map/visibility.hpp"
 #include "Presentation/Map/Object/objects.hpp"
 #include "Presentation/Map/Terrain/terrain.hpp"
 #include "World/Map/Terrain/payload.hpp"
@@ -50,6 +51,7 @@ private:
 	std::array<std::unique_ptr<TerrainPayload>, TileGrid::TileCount> payloads {};
 	std::vector<std::size_t> pending;
 	std::vector<std::size_t> objectPending;
+	MapVisibility visibility;
 	PresentationTerrain terrain;
 	PresentationMapObjects objects;
 	std::optional<TileFocus> tileFocus;

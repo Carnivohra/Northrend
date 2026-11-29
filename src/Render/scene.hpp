@@ -57,10 +57,14 @@ public:
 	}
 
 	[[nodiscard]] RenderFrame frame();
+	RenderInstanceGroups& instance_groups() noexcept {
+		return this->instanceGroups;
+	}
 
 private:
 	void refresh_instances();
 
+	RenderInstanceGroups instanceGroups;
 	Registry state;
 	flecs::query<const RenderInstance> instanceQuery;
 	flecs::query<const RenderVisibility> visibilityQuery;

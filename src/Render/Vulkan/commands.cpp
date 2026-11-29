@@ -158,7 +158,7 @@ void VulkanCommandContext::record(std::size_t imageIndex, const RenderFrame& ren
 	this->batch.draw_world(commandBuffer, imageIndex, meshes, materials, pipeline);
 
 #ifndef NORTHREND_BENCHMARK_DISABLE_WMO
-	this->batch.draw_transformed(commandBuffer, imageIndex, meshes, materials, pipeline);
+	this->batch.draw_transformed(commandBuffer, imageIndex, meshes, materials, pipeline, renderFrame.groups);
 #endif
 
 	vkCmdEndRenderPass(commandBuffer);

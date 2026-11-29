@@ -18,6 +18,7 @@ struct MapObjectPlacement final {
 	std::uint16_t doodadSet;
 	std::uint16_t nameSet;
 	float scale;
+	bool boundsFromModel = false;
 };
 
 }

@@ -1,5 +1,6 @@
 #include "World/Map/Object/asset.hpp"
 
+#include "Asset/Format/M2/m2.hpp"
 #include "Asset/Format/WMO/group.hpp"
 #include "Asset/Format/WMO/wmo.hpp"
 
@@ -23,6 +24,18 @@ MapObjectAsset::MapObjectAsset(const Wmo& root, const std::span<const WmoGroup> 
 			.flags = material.flags,
 			.shader = material.shader,
 			.blendMode = material.blendMode
+		});
+	}
+}
+
+MapObjectAsset::MapObjectAsset(M2&& model) : modelGeometry(model) {
+	this->modelMaterials.reserve(model.batches.size());
+	for (const auto& batch : model.batches) {
+		this->modelMaterials.push_back(MapObjectMaterial {
+			.texture1 = texture(batch.texture),
+			.texture2 = {},
+			.flags = batch.flags,
+			.blendMode = batch.blend
 		});
 	}
 }

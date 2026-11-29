@@ -53,24 +53,6 @@ VulkanMaterialStore::VulkanMaterialStore(VulkanDevice& device, const VulkanTextu
 				"Failed to create the Vulkan material descriptor layout: " + std::to_string(result));
 		}
 
-		const VkDescriptorPoolSize poolSize {
-			.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-			.descriptorCount = MaximumMaterials * (MaximumTextures + 2)
-		};
-		const VkDescriptorPoolCreateInfo poolInfo {
-			.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-			.pNext = nullptr,
-			.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-			.maxSets = MaximumMaterials,
-			.poolSizeCount = 1,
-			.pPoolSizes = &poolSize
-		};
-		result = vkCreateDescriptorPool(this->device.handle(), &poolInfo, nullptr, &this->descriptorPool);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to create the Vulkan material descriptor pool: " + std::to_string(result));
-		}
-
 		const VkSamplerCreateInfo samplerInfo {
 			.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
 			.pNext = nullptr,
@@ -117,6 +99,35 @@ VulkanMaterialStore::~VulkanMaterialStore() {
 	this->destroy();
 }
 
+std::size_t VulkanMaterialStore::available_pool() {
+	for (std::size_t i = 0; i < this->pools.size(); ++i) {
+		if (this->pools[i].used < MaterialsPerPool)
+			return i;
+	}
+	this->pools.reserve(this->pools.size() + 1);
+	const VkDescriptorPoolSize poolSize {
+		.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+		.descriptorCount = MaterialsPerPool * (MaximumTextures + 2)
+	};
+	const VkDescriptorPoolCreateInfo poolInfo {
+		.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+		.pNext = nullptr,
+		.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
+		.maxSets = MaterialsPerPool,
+		.poolSizeCount = 1,
+		.pPoolSizes = &poolSize
+	};
+	VkDescriptorPool handle;
+	const VkResult result = vkCreateDescriptorPool(this->device.handle(), &poolInfo, nullptr, &handle);
+
+	if (result != VK_SUCCESS) {
+		throw std::runtime_error("Failed to create the Vulkan material descriptor pool: " + std::to_string(result));
+	}
+
+	this->pools.push_back({handle, 0});
+	return this->pools.size() - 1;
+}
+
 void VulkanMaterialStore::store(const MaterialHandle handle, const MaterialData& data) {
 	if (!handle || data.textures().empty() || data.textures().size() > MaximumTextures) {
 		throw std::invalid_argument("Vulkan material data is invalid");
@@ -124,25 +135,27 @@ void VulkanMaterialStore::store(const MaterialHandle handle, const MaterialData&
 
 	const std::uint64_t rawIndex = handle.id() - 1;
 
-	if (rawIndex >= MaximumMaterials || rawIndex >= std::numeric_limits<std::size_t>::max()) {
+	if (rawIndex >= std::numeric_limits<std::size_t>::max()) {
 		throw std::overflow_error("Material handle exceeds the Vulkan material capacity");
 	}
 
 	const std::size_t index = static_cast<std::size_t>(rawIndex);
 
 	if (this->materials.size() <= index) {
-		this->materials.resize(index + 1, VK_NULL_HANDLE);
+		this->materialPools.resize(index + 1);
 		this->materialProperties.resize(index + 1);
+		this->materials.resize(index + 1, VK_NULL_HANDLE);
 	}
 
 	if (this->materials[index] != VK_NULL_HANDLE) {
 		throw std::invalid_argument("A Vulkan material already exists for this handle");
 	}
 
+	const auto pool = this->available_pool();
 	const VkDescriptorSetAllocateInfo allocateInfo {
 		.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
 		.pNext = nullptr,
-		.descriptorPool = this->descriptorPool,
+		.descriptorPool = this->pools[pool].handle,
 		.descriptorSetCount = 1,
 		.pSetLayouts = &this->descriptorLayout
 	};
@@ -235,10 +248,12 @@ void VulkanMaterialStore::store(const MaterialHandle handle, const MaterialData&
 		vkUpdateDescriptorSets(this->device.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0,
 			nullptr);
 	} catch (...) {
-		vkFreeDescriptorSets(this->device.handle(), this->descriptorPool, 1, &descriptorSet);
+		vkFreeDescriptorSets(this->device.handle(), this->pools[pool].handle, 1, &descriptorSet);
 		throw;
 	}
 
+	++this->pools[pool].used;
+	this->materialPools[index] = pool;
 	this->materials[index] = descriptorSet;
 	this->materialProperties[index] = data.properties();
 	this->materialProperties[index].textureCount = static_cast<std::uint32_t>(data.textures().size());
@@ -257,7 +272,7 @@ void VulkanMaterialStore::erase(const MaterialHandle handle, const std::uint64_t
 	}
 
 	VkDescriptorSet& material = this->materials[static_cast<std::size_t>(index)];
-	this->retired.emplace_back(retirementSerial, material);
+	this->retired.push_back({retirementSerial, this->materialPools[index], material});
 	material = VK_NULL_HANDLE;
 	this->materialProperties[static_cast<std::size_t>(index)] = {};
 	++this->currentRevision;
@@ -265,12 +280,13 @@ void VulkanMaterialStore::erase(const MaterialHandle handle, const std::uint64_t
 
 void VulkanMaterialStore::collect(const std::uint64_t completedSerial) noexcept {
 	std::erase_if(this->retired, [this, completedSerial](const auto& entry) {
-		if (entry.first > completedSerial) {
+		if (entry.serial > completedSerial) {
 			return false;
 		}
 
-		const VkDescriptorSet descriptor = entry.second;
-		vkFreeDescriptorSets(this->device.handle(), this->descriptorPool, 1, &descriptor);
+		auto& pool = this->pools[entry.pool];
+		vkFreeDescriptorSets(this->device.handle(), pool.handle, 1, &entry.set);
+		--pool.used;
 		return true;
 	});
 }
@@ -319,10 +335,10 @@ void VulkanMaterialStore::destroy() noexcept {
 		this->textureSampler = VK_NULL_HANDLE;
 	}
 
-	if (this->descriptorPool != VK_NULL_HANDLE) {
-		vkDestroyDescriptorPool(this->device.handle(), this->descriptorPool, nullptr);
-		this->descriptorPool = VK_NULL_HANDLE;
+	for (const auto& pool : this->pools) {
+		vkDestroyDescriptorPool(this->device.handle(), pool.handle, nullptr);
 	}
+	this->pools.clear();
 
 	if (this->descriptorLayout != VK_NULL_HANDLE) {
 		vkDestroyDescriptorSetLayout(this->device.handle(), this->descriptorLayout, nullptr);

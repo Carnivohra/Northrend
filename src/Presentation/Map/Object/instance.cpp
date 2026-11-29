@@ -102,10 +102,14 @@ void PresentationMapObjectInstance::remove(RenderScene& scene) {
 		cluster.entityCount = 0;
 		cluster.visible = false;
 	}
+	this->inView = false;
 }
 
 std::size_t PresentationMapObjectInstance::update_visibility(const Frustum& frustum, const bool inView,
 	RenderScene& scene) {
+	if (!inView && !this->inView) {
+		return 0;
+	}
 	std::size_t visibleSections = 0;
 
 	for (Cluster& cluster : this->clusters) {
@@ -129,6 +133,7 @@ std::size_t PresentationMapObjectInstance::update_visibility(const Frustum& frus
 
 		cluster.visible = visible;
 	}
+	this->inView = inView;
 	return visibleSections;
 }
 

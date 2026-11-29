@@ -2,11 +2,33 @@
 
 #include "World/Map/Object/loader.hpp"
 
+#include <unordered_map>
+
 namespace Northrend {
 
 MapTile::MapTile(const Adt& adt, MapObjectLoader& objects, const AssetPriority priority,
 	const std::uint32_t generation) : terrainGeometry(adt), terrainMaterial(adt) {
-	this->mapObjects.reserve(adt.wmo_placements().size());
+	this->mapObjects.reserve(adt.wmo_placements().size() + adt.m2_placements().size());
+	std::unordered_map<std::string_view, MapObjectHandle> models;
+	for (const auto& placement : adt.m2_placements()) {
+		auto [model, inserted] = models.try_emplace(placement.asset);
+		if (inserted) {
+			model->second = objects.reference(placement.asset, priority, generation);
+		}
+		this->mapObjects.push_back(MapObjectPlacement {
+			.object = model->second,
+			.position = placement.position,
+			.rotation = placement.rotation,
+			.minimum = {},
+			.maximum = {},
+			.id = placement.id,
+			.flags = placement.flags,
+			.doodadSet = 0,
+			.nameSet = 0,
+			.scale = placement.scale / 1024.0F,
+			.boundsFromModel = true
+		});
+	}
 
 	for (const Adt::WmoPlacement& placement : adt.wmo_placements()) {
 		this->mapObjects.push_back(MapObjectPlacement {

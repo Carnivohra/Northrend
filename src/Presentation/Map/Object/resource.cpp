@@ -108,19 +108,19 @@ void PresentationMapObjectResource::store(MeshHandleAllocator& meshAllocator,
 		return;
 	}
 
-	std::vector<MeshLevel> sections(geometry.sections().size());
-
-	for (const MapObjectSection& section : geometry.sections()) {
-		const std::span<const std::uint16_t> indices = geometry.indices().subspan(section.firstIndex,
-			section.indexCount);
-		sections[section.meshSection] = MeshLevel {
-			.indices = std::as_bytes(indices),
-			.indexCount = section.indexCount,
-			.firstVertex = section.firstVertex
-		};
+	const auto levels = geometry.detail_levels();
+	std::vector<MeshLevel> sections(geometry.sections().size() * levels);
+	for (const auto& section : geometry.sections()) {
+		for (std::size_t lod = 0; lod < levels; ++lod) {
+			const auto indices = geometry.section_indices(section, lod);
+			sections[section.meshSection * levels + lod] = MeshLevel {
+				.indices = std::as_bytes(indices),
+				.indexCount = static_cast<std::uint32_t>(indices.size()),
+				.firstVertex = section.firstVertex
+			};
+		}
 	}
-
-	const MeshData meshData(std::as_bytes(geometry.vertices()), sections, 1, MeshIndexType::unsigned16);
+	const MeshData meshData(std::as_bytes(geometry.vertices()), sections, levels, MeshIndexType::unsigned16);
 	MeshHandle mesh;
 	std::vector<MaterialHandle> materials(this->objectModel->materials().size());
 	bool meshStored = false;

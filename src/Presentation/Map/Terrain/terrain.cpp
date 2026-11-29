@@ -1,5 +1,6 @@
 #include "Presentation/Map/Terrain/terrain.hpp"
 
+#include "Presentation/Map/visibility.hpp"
 #include "Presentation/Texture/cache.hpp"
 #include "Render/camera.hpp"
 #include "Render/frustum.hpp"
@@ -45,13 +46,13 @@ static_assert(TileGrid::TileCount <= std::numeric_limits<std::uint16_t>::max());
 
 void PresentationTerrain::load(const std::size_t x, const std::size_t y, const MapTile& tile,
 	const TerrainPayload& payload, MeshHandleAllocator& meshAllocator, MaterialHandleAllocator& materialAllocator,
-	PresentationTextureCache& textures, Renderer& renderer, RenderScene& scene) {
+	PresentationTextureCache& textures, Renderer& renderer, RenderScene& scene, MapVisibility& tiles) {
 	if (x >= TileGrid::Size || y >= TileGrid::Size) {
 		throw std::out_of_range("Presentation terrain coordinate is outside the map");
 	}
 
 	const std::size_t tileIndex = index(x, y);
-	this->release(tileIndex, meshAllocator, materialAllocator, textures, renderer, scene);
+	this->release(tileIndex, meshAllocator, materialAllocator, textures, renderer, scene, tiles);
 
 	const TerrainGeometry& geometry = tile.terrain();
 	const TerrainMaterial& material = tile.material();
@@ -204,32 +205,33 @@ void PresentationTerrain::load(const std::size_t x, const std::size_t y, const M
 	this->clusterMaximums[tileIndex] = clusterMaximums;
 	this->selectedLevels[tileIndex].fill(0);
 	this->visibility[tileIndex] = 0;
+	tiles.add(tileIndex, minimum, maximum);
 	this->activate(tileIndex);
 	this->levelsDirty = true;
 }
 
 void PresentationTerrain::unload(const std::size_t x, const std::size_t y, MeshHandleAllocator& meshAllocator,
 	MaterialHandleAllocator& materialAllocator, PresentationTextureCache& textures, Renderer& renderer,
-	RenderScene& scene) {
+	RenderScene& scene, MapVisibility& tiles) {
 	if (x >= TileGrid::Size || y >= TileGrid::Size) {
 		return;
 	}
 
-	this->release(index(x, y), meshAllocator, materialAllocator, textures, renderer, scene);
+	this->release(index(x, y), meshAllocator, materialAllocator, textures, renderer, scene, tiles);
 }
 
 void PresentationTerrain::clear(MeshHandleAllocator& meshAllocator, MaterialHandleAllocator& materialAllocator,
-	PresentationTextureCache& textures, Renderer& renderer, RenderScene& scene) {
+	PresentationTextureCache& textures, Renderer& renderer, RenderScene& scene, MapVisibility& tiles) {
 	while (this->activeCount != 0) {
 		this->release(this->activeTiles[this->activeCount - 1], meshAllocator, materialAllocator, textures, renderer,
-			scene);
+			scene, tiles);
 	}
 
 	this->levelsDirty = true;
 }
 
 void PresentationTerrain::update(const Camera& camera, const int width, const int height, Renderer& renderer,
-	RenderScene& scene) {
+	RenderScene& scene, const MapVisibility& tiles) {
 	if (width <= 0 || height <= 0 ||
 		(!this->levelsDirty && camera.revision == this->cameraRevision && width == this->viewportWidth &&
 			height == this->viewportHeight)) {
@@ -241,8 +243,7 @@ void PresentationTerrain::update(const Camera& camera, const int width, const in
 	const auto cullingStart = std::chrono::steady_clock::now();
 #endif
 
-	const float aspectRatio = static_cast<float>(width) / static_cast<float>(height);
-	const Frustum frustum(camera.projection(aspectRatio) * camera.view());
+	const Frustum& frustum = tiles.frustum();
 	const float tangent = std::tan(camera.verticalFieldOfView * 0.5F);
 	const float projection = tangent > 0.0F ? 0.5F * static_cast<float>(height) / tangent :
 											  std::numeric_limits<float>::infinity();
@@ -270,7 +271,7 @@ void PresentationTerrain::update(const Camera& camera, const int width, const in
 		}
 
 		std::uint16_t visibility = 0;
-		const auto planes = frustum.intersecting_planes(this->minimums[tile], this->maximums[tile]);
+		const auto planes = tiles.planes(tile);
 
 		if (planes == 0) {
 			static_assert(TerrainGeometry::ClusterCount == std::numeric_limits<std::uint16_t>::digits);
@@ -349,7 +350,7 @@ void PresentationTerrain::update(const Camera& camera, const int width, const in
 
 void PresentationTerrain::release(const std::size_t tile, MeshHandleAllocator& meshAllocator,
 	MaterialHandleAllocator& materialAllocator, PresentationTextureCache& textures, Renderer& renderer,
-	RenderScene& scene) {
+	RenderScene& scene, MapVisibility& tiles) {
 	const MeshHandle mesh = this->meshes[tile];
 	const MaterialHandle material = this->materials[tile];
 	const TextureHandle alphaTexture = this->alphaTextures[tile];
@@ -357,6 +358,7 @@ void PresentationTerrain::release(const std::size_t tile, MeshHandleAllocator& m
 
 	if (this->entities[tile]) {
 		scene.registry().destroy(this->entities[tile]);
+		tiles.remove(tile);
 	}
 
 	this->entities[tile] = {};
