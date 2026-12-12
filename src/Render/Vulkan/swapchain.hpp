@@ -44,7 +44,7 @@ public:
 	[[nodiscard]] std::uint64_t retirement_serial() const noexcept;
 
 private:
-	static constexpr std::size_t FramesInFlight = 2;
+	static constexpr std::size_t FramesInFlight = 3;
 
 	[[nodiscard]] static VkSurfaceFormatKHR choose_surface_format(const std::vector<VkSurfaceFormatKHR>& formats);
 	[[nodiscard]] static VkExtent2D choose_surface_extent(const VkSurfaceCapabilitiesKHR& capabilities, int width,
@@ -77,11 +77,13 @@ private:
 	std::vector<VkImage> images;
 	std::vector<std::unique_ptr<VulkanFrame>> frames;
 	std::array<std::uint64_t, FramesInFlight> frameSerials {};
+
 	struct ImageSync final {
 		VkSemaphore presentReady = VK_NULL_HANDLE;
 		VkFence fence = VK_NULL_HANDLE;
 		std::uint64_t submission = 0;
 	};
+
 	std::vector<ImageSync> imageSync;
 	std::unique_ptr<VulkanRenderTarget> target;
 	std::unique_ptr<VulkanDepthPyramid> depthPyramid;

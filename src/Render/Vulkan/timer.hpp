@@ -4,6 +4,7 @@
 
 #include <volk.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -25,6 +26,15 @@ public:
 	void release() noexcept;
 
 	void begin(VkCommandBuffer commandBuffer, std::size_t imageIndex) const noexcept;
+	enum class Boundary : std::uint32_t {
+		afterTerrain = 1,
+		afterOpaque,
+		afterAlphaTest,
+		afterWmo,
+		afterBlended,
+		frameEnd
+	};
+	void mark(VkCommandBuffer commandBuffer, std::size_t imageIndex, Boundary boundary) const noexcept;
 	void end(VkCommandBuffer commandBuffer, std::size_t imageIndex) const noexcept;
 	void submitted(std::size_t imageIndex) noexcept;
 
@@ -36,7 +46,9 @@ private:
 	VulkanDevice& device;
 	VkQueryPool pool = VK_NULL_HANDLE;
 	std::vector<std::uint8_t> pending;
+	static constexpr std::uint32_t QueryCount = static_cast<std::uint32_t>(Boundary::frameEnd) + 1;
 	Timing timing;
+	std::array<Timing, QueryCount - 1> passTimings;
 	double timestampPeriod = 0.0;
 	std::uint64_t timestampMask = 0;
 };

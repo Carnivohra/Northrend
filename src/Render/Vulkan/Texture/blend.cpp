@@ -1,5 +1,6 @@
 #include "Render/Vulkan/Texture/blend.hpp"
 
+#include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/Shader/module.hpp"
 #include "Render/Vulkan/Shader/Texture/blend.hpp"
 #include "Render/Vulkan/Texture/store.hpp"
@@ -17,7 +18,6 @@
 #include <bit>
 #include <limits>
 #include <stdexcept>
-#include <string>
 
 namespace Northrend {
 
@@ -116,11 +116,7 @@ VkCommandBuffer VulkanTextureBlend::flush(const std::size_t batch, const std::ui
 	}
 
 	const VkCommandBuffer commandBuffer = this->commandBuffers[batch];
-	VkResult result = vkResetCommandBuffer(commandBuffer, 0);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to reset a Vulkan texture blend command buffer: " + std::to_string(result));
-	}
+	check_vulkan(vkResetCommandBuffer(commandBuffer, 0), "Failed to reset a Vulkan texture blend command buffer");
 
 	const VkCommandBufferBeginInfo beginInfo {
 		.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
@@ -128,11 +124,8 @@ VkCommandBuffer VulkanTextureBlend::flush(const std::size_t batch, const std::ui
 		.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
 		.pInheritanceInfo = nullptr
 	};
-	result = vkBeginCommandBuffer(commandBuffer, &beginInfo);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to begin a Vulkan texture blend command buffer: " + std::to_string(result));
-	}
+	check_vulkan(vkBeginCommandBuffer(commandBuffer, &beginInfo),
+		"Failed to begin a Vulkan texture blend command buffer");
 
 	const std::size_t jobCount = std::min(this->jobs.size(), JobsPerFrame);
 
@@ -140,11 +133,7 @@ VkCommandBuffer VulkanTextureBlend::flush(const std::size_t batch, const std::ui
 		this->record(commandBuffer, this->jobs[index]);
 	}
 
-	result = vkEndCommandBuffer(commandBuffer);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to end a Vulkan texture blend command buffer: " + std::to_string(result));
-	}
+	check_vulkan(vkEndCommandBuffer(commandBuffer), "Failed to end a Vulkan texture blend command buffer");
 
 	this->retired.reserve(this->retired.size() + jobCount);
 
@@ -258,12 +247,8 @@ void VulkanTextureBlend::create_layout() {
 		.bindingCount = static_cast<std::uint32_t>(bindings.size()),
 		.pBindings = bindings.data()
 	};
-	const VkResult result = vkCreateDescriptorSetLayout(this->device.handle(), &info, nullptr, &this->descriptorLayout);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error(
-			"Failed to create the Vulkan texture blend descriptor layout: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateDescriptorSetLayout(this->device.handle(), &info, nullptr, &this->descriptorLayout),
+		"Failed to create the Vulkan texture blend descriptor layout");
 }
 
 void VulkanTextureBlend::create_descriptors() {
@@ -283,12 +268,8 @@ void VulkanTextureBlend::create_descriptors() {
 		.poolSizeCount = static_cast<std::uint32_t>(sizes.size()),
 		.pPoolSizes = sizes.data()
 	};
-	VkResult result = vkCreateDescriptorPool(this->device.handle(), &poolInfo, nullptr, &this->descriptorPool);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error(
-			"Failed to create the Vulkan texture blend descriptor pool: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateDescriptorPool(this->device.handle(), &poolInfo, nullptr, &this->descriptorPool),
+		"Failed to create the Vulkan texture blend descriptor pool");
 
 	const VkSamplerCreateInfo samplerInfo {
 		.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
@@ -310,21 +291,15 @@ void VulkanTextureBlend::create_descriptors() {
 		.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK,
 		.unnormalizedCoordinates = VK_FALSE
 	};
-	result = vkCreateSampler(this->device.handle(), &samplerInfo, nullptr, &this->textureSampler);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create the Vulkan texture blend sampler: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateSampler(this->device.handle(), &samplerInfo, nullptr, &this->textureSampler),
+		"Failed to create the Vulkan texture blend sampler");
 
 	VkSamplerCreateInfo alphaInfo = samplerInfo;
 	alphaInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 	alphaInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 	alphaInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-	result = vkCreateSampler(this->device.handle(), &alphaInfo, nullptr, &this->alphaSampler);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create the Vulkan texture blend alpha sampler: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateSampler(this->device.handle(), &alphaInfo, nullptr, &this->alphaSampler),
+		"Failed to create the Vulkan texture blend alpha sampler");
 }
 
 void VulkanTextureBlend::create_pipeline() {
@@ -342,12 +317,8 @@ void VulkanTextureBlend::create_pipeline() {
 		.pushConstantRangeCount = 1,
 		.pPushConstantRanges = &range
 	};
-	VkResult result = vkCreatePipelineLayout(this->device.handle(), &layoutInfo, nullptr, &this->pipelineLayout);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error(
-			"Failed to create the Vulkan texture blend pipeline layout: " + std::to_string(result));
-	}
+	check_vulkan(vkCreatePipelineLayout(this->device.handle(), &layoutInfo, nullptr, &this->pipelineLayout),
+		"Failed to create the Vulkan texture blend pipeline layout");
 
 	this->pipeline = create_compute_pipeline(this->device.handle(), this->pipelineLayout, VulkanShader::TextureBlend);
 }
@@ -363,11 +334,8 @@ void VulkanTextureBlend::create_commands(const std::size_t batchCount) {
 		.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT | VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
 		.queueFamilyIndex = this->device.graphics_family()
 	};
-	VkResult result = vkCreateCommandPool(this->device.handle(), &poolInfo, nullptr, &this->commandPool);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create the Vulkan texture blend command pool: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateCommandPool(this->device.handle(), &poolInfo, nullptr, &this->commandPool),
+		"Failed to create the Vulkan texture blend command pool");
 
 	this->commandBuffers.resize(batchCount);
 	const VkCommandBufferAllocateInfo allocateInfo {
@@ -377,11 +345,8 @@ void VulkanTextureBlend::create_commands(const std::size_t batchCount) {
 		.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
 		.commandBufferCount = static_cast<std::uint32_t>(this->commandBuffers.size())
 	};
-	result = vkAllocateCommandBuffers(this->device.handle(), &allocateInfo, this->commandBuffers.data());
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to allocate Vulkan texture blend command buffers: " + std::to_string(result));
-	}
+	check_vulkan(vkAllocateCommandBuffers(this->device.handle(), &allocateInfo, this->commandBuffers.data()),
+		"Failed to allocate Vulkan texture blend command buffers");
 }
 
 void VulkanTextureBlend::write_descriptor(Job& job, const std::span<const TextureHandle> sources,
@@ -393,11 +358,8 @@ void VulkanTextureBlend::write_descriptor(Job& job, const std::span<const Textur
 		.descriptorSetCount = 1,
 		.pSetLayouts = &this->descriptorLayout
 	};
-	VkResult result = vkAllocateDescriptorSets(this->device.handle(), &allocateInfo, &job.descriptor);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to allocate a Vulkan texture blend descriptor set: " + std::to_string(result));
-	}
+	check_vulkan(vkAllocateDescriptorSets(this->device.handle(), &allocateInfo, &job.descriptor),
+		"Failed to allocate a Vulkan texture blend descriptor set");
 
 	std::array<VkDescriptorImageInfo, MaximumTextures> sourceImages;
 	const VulkanTexture* fallback = this->textures.find(sources.front());

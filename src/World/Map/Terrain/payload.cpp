@@ -8,24 +8,36 @@
 
 namespace Northrend {
 
-TerrainPayload::LayerLayout::LayerLayout(const Adt& adt) {
-	for (std::size_t y = 0; y < Adt::Size; ++y) {
-		for (std::size_t x = 0; x < Adt::Size; ++x) {
-			if (adt.layer_count(x, y) > 1) {
-				this->indices[y * Adt::Size + x] = this->count++;
+TerrainPayload::TerrainPayload(const Adt& adt, const bool highResolutionAlpha) : weightedAlpha(highResolutionAlpha) {
+	// Pack up to four masks in one RGBA slice. A chunk's weights remain adjacent,
+	// so both the native terrain shader and the preblend pass still use one filtered fetch.
+	std::array<unsigned, Adt::ChunkCount> used {};
+
+	for (unsigned masks = Adt::MaximumLayers - 1; masks != 0; --masks) {
+		for (std::size_t chunk = 0; chunk < Adt::ChunkCount; ++chunk) {
+			if (adt.layer_count(chunk % Adt::Size, chunk / Adt::Size) != masks + 1) {
+				continue;
 			}
+
+			std::size_t slice = 0;
+
+			while (used[slice] + masks > 4) {
+				++slice;
+			}
+
+			regions[chunk] = {static_cast<std::uint8_t>(slice), static_cast<std::uint8_t>(used[slice])};
+			used[slice] += masks;
+			layerCount = std::max(layerCount, static_cast<std::uint16_t>(slice + 1));
 		}
 	}
-	this->count = std::max(this->count, std::uint16_t {1});
-}
 
-TerrainPayload::TerrainPayload(const Adt& adt, const bool highResolutionAlpha) : layers(adt) {
+	layerCount = std::max(layerCount, std::uint16_t {1});
 	static constexpr std::size_t Channels = 4;
 	static constexpr std::size_t LayerBytes = Adt::AlphaTexels * Channels;
 	std::array<std::uint8_t, Adt::AlphaTexels> decoded;
 	constexpr std::size_t MipChainTexels = (4 * Adt::AlphaTexels - 1) / 3;
-	this->alphaMaps.reserve(this->layers.count * Channels * MipChainTexels);
-	this->alphaMaps.resize(this->layers.count * LayerBytes);
+	this->alphaMaps.reserve(this->layerCount * Channels * MipChainTexels);
+	this->alphaMaps.resize(this->layerCount * LayerBytes);
 
 	for (std::size_t y = 0; y < Adt::Size; ++y) {
 		for (std::size_t x = 0; x < Adt::Size; ++x) {
@@ -36,11 +48,8 @@ TerrainPayload::TerrainPayload(const Adt& adt, const bool highResolutionAlpha) :
 			}
 
 			const std::size_t cell = y * Adt::Size + x;
-			const std::size_t offset = this->layers.indices[cell] * LayerBytes;
-
-			for (std::size_t texel = 0; texel < Adt::AlphaTexels; ++texel) {
-				this->alphaMaps[offset + texel * Channels + 3] = highResolutionAlpha ? std::byte {255} : std::byte {0};
-			}
+			const auto region = regions[cell];
+			const std::size_t offset = region.layer * LayerBytes + region.channel;
 
 			for (std::size_t layer = 1; layer < layerCount; ++layer) {
 				adt.decode_alpha(x, y, layer, highResolutionAlpha, decoded);
@@ -61,11 +70,11 @@ TerrainPayload::TerrainPayload(const Adt& adt, const bool highResolutionAlpha) :
 		const std::size_t destinationSize = sourceSize / 2;
 		const std::size_t sourceOffset = this->alphaMipOffsets[this->alphaMipCount - 1];
 		const std::size_t destinationOffset = this->alphaMaps.size();
-		const std::size_t destinationBytes = static_cast<std::size_t>(this->layers.count) * destinationSize *
+		const std::size_t destinationBytes = static_cast<std::size_t>(this->layerCount) * destinationSize *
 			destinationSize * Channels;
 		this->alphaMaps.resize(destinationOffset + destinationBytes);
 
-		for (std::size_t layer = 0; layer < this->layers.count; ++layer) {
+		for (std::size_t layer = 0; layer < this->layerCount; ++layer) {
 			const std::size_t sourceLayer = sourceOffset + layer * sourceSize * sourceSize * Channels;
 			const std::size_t destinationLayer = destinationOffset +
 				layer * destinationSize * destinationSize * Channels;
@@ -98,16 +107,16 @@ TerrainPayload::TerrainPayload(const Adt& adt, const bool highResolutionAlpha) :
 	}
 }
 
-std::uint16_t TerrainPayload::alpha_layer(const std::size_t x, const std::size_t y) const {
+TerrainPayload::AlphaRegion TerrainPayload::alpha_region(const std::size_t x, const std::size_t y) const {
 	if (x >= Adt::Size || y >= Adt::Size) {
 		throw std::out_of_range("Terrain payload coordinate is outside the tile");
 	}
 
-	return this->layers.indices[y * Adt::Size + x];
+	return this->regions[y * Adt::Size + x];
 }
 
 std::size_t TerrainPayload::alpha_layer_count() const noexcept {
-	return this->layers.count;
+	return this->layerCount;
 }
 
 std::size_t TerrainPayload::alpha_mip_count() const noexcept {

@@ -62,7 +62,7 @@ void VulkanTextureStore::store(const TextureHandle handle, const TextureData& da
 	}
 
 	auto texture = std::make_unique<VulkanTexture>(this->device, this->allocator, data.format(), data.width(),
-		data.height(), data.layers(), data.mip_count(), data.array());
+		data.height(), data.layers(), data.mip_count(), data.array(), data.cutout_mip_count());
 	this->device.upload_texture(texture->handle(), regions, static_cast<std::uint32_t>(data.mip_count()), data.layers(),
 		uploadSize, segments);
 #ifdef NORTHREND_GPU_PROFILING
@@ -76,7 +76,7 @@ VulkanTexture& VulkanTextureStore::create(const TextureHandle handle, const Text
 	const VkImageUsageFlags usage) {
 	const std::size_t index = this->prepare(handle);
 	auto texture = std::make_unique<VulkanTexture>(this->device, this->allocator, format, width, height, layers,
-		mipCount, true, usage);
+		mipCount, true, mipCount, usage);
 #ifdef NORTHREND_GPU_PROFILING
 	this->record(*texture);
 #endif

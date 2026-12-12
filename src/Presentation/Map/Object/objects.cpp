@@ -21,6 +21,7 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 namespace Northrend {
@@ -46,10 +47,13 @@ void PresentationMapObjects::unload(const std::size_t x, const std::size_t y, Me
 
 	for (auto* entry : tile.placements) {
 		ResidentMapObject& resident = entry->second;
+
 		if (--resident.references != 0) {
 			continue;
 		}
+
 		if (resident.instance) {
+			scene.invalidate_occlusion();
 			resident.instance->remove(scene);
 			tiles.remove(resident.slot.tile);
 			auto* moved = this->worldInstances.back();
@@ -57,11 +61,13 @@ void PresentationMapObjects::unload(const std::size_t x, const std::size_t y, Me
 			this->worldInstances[resident.slot.index] = moved;
 			this->worldInstances.pop_back();
 		} else if (resident.prepared && resident.resource) {
-			this->doodads.remove(*resident.resource, resident.slot, tiles);
+			this->doodads.remove(*resident.resource, resident.slot, tiles, scene);
 		}
+
 		if (resident.resource) {
 			this->release(resident.resource->model(), meshAllocator, materialAllocator, textures, renderer);
 		}
+
 		this->residents.erase(entry->first);
 	}
 
@@ -78,7 +84,8 @@ void PresentationMapObjects::clear(MeshHandleAllocator& meshAllocator, MaterialH
 		this->unload(x, y, meshAllocator, materialAllocator, textures, renderer, scene, tiles);
 	}
 
-	scene.instance_groups() = RenderInstanceGroups {.revision = scene.instance_groups().revision + 1};
+	auto& groups = scene.instance_groups();
+	groups = {.transforms = {}, .opaque = {}, .blended = {}, .revision = groups.revision + 1};
 	this->resources.clear();
 	this->cameraRevision = 0;
 	this->visibleInstances = 0;
@@ -135,6 +142,7 @@ bool PresentationMapObjects::prepare(const std::size_t x, const std::size_t y, c
 				if (this->retain(model, textures, renderer)) {
 					--budget;
 				}
+
 				resident.resource = this->resources.at(model.get()).get();
 			} catch (...) {
 				resident.instance.reset();
@@ -156,20 +164,23 @@ bool PresentationMapObjects::prepare(const std::size_t x, const std::size_t y, c
 		}
 
 		if (placement.boundsFromModel) {
-			this->doodads.add(resource, placement, index(x, y), resident.slot, tiles);
+			this->doodads.add(resource, placement, index(x, y), resident.slot, tiles, scene);
 		} else {
 			auto instance = std::make_unique<PresentationMapObjectInstance>(resource.model(), placement);
 			this->worldInstances.push_back(&resident);
+
 			try {
 				instance->publish(resource, scene);
 			} catch (...) {
 				this->worldInstances.pop_back();
 				throw;
 			}
+
 			resident.slot = {index(x, y), this->worldInstances.size() - 1};
 			tiles.add(resident.slot.tile, instance->minimum(), instance->maximum());
 			resident.instance = std::move(instance);
 		}
+
 		std::swap(destination.placements[destination.preparedCount++], destination.placements[i]);
 		resident.prepared = true;
 		this->visibilityDirty = true;
@@ -181,7 +192,8 @@ bool PresentationMapObjects::prepare(const std::size_t x, const std::size_t y, c
 void PresentationMapObjects::update(const Camera& camera, const int width, const int height, RenderScene& scene,
 	const MapVisibility& tiles) {
 	if (width <= 0 || height <= 0 ||
-		(!this->visibilityDirty && camera.revision == this->cameraRevision && width == this->viewportWidth &&
+		(!this->visibilityDirty && this->occlusionVersion == scene.occlusion.version() &&
+			camera.revision == this->cameraRevision && width == this->viewportWidth &&
 			height == this->viewportHeight)) {
 		return;
 	}
@@ -192,20 +204,26 @@ void PresentationMapObjects::update(const Camera& camera, const int width, const
 #endif
 
 	const Frustum& frustum = tiles.frustum();
+	const MapObjectLodView lodView {
+		camera.position, camera.forward(), 0.5F * height / std::tan(camera.verticalFieldOfView * 0.5F)
+	};
 	std::size_t visibleInstances = 0;
 	std::size_t visibleSections = 0;
 
-	this->doodads.update(scene.instance_groups(), tiles, camera, width, height);
+	this->doodads.update(scene.instance_groups(), tiles, camera, width, height, scene.occlusion);
+
 	for (const auto* object : this->worldInstances) {
 		const auto& resident = *object;
+
 		if (resident.instance && resident.instance->section_count() != 0) {
 			const bool inView = frustum.intersects(resident.instance->minimum(), resident.instance->maximum(),
 				tiles.planes(resident.slot.tile));
-			visibleSections += resident.instance->update_visibility(frustum, inView, scene);
+			visibleSections += resident.instance->update_visibility(frustum, inView, lodView, scene);
 			visibleInstances += inView;
 		}
 	}
 
+	this->occlusionVersion = scene.occlusion.version();
 	this->cameraRevision = camera.revision;
 	this->visibleInstances = visibleInstances;
 	this->visibleSections = visibleSections;

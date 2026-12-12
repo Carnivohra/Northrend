@@ -77,6 +77,7 @@ RenderFrame RenderScene::frame() {
 		.visibilityRevision = this->visibilityRevision,
 		.clustersRevision = this->clustersRevision,
 		.sectionsRevision = this->sectionsRevision,
+		.occlusion = this->occlusion,
 		.groups = this->instanceGroups,
 		.camera = this->cachedCamera,
 		.view = this->cachedView,
@@ -181,6 +182,7 @@ void RenderScene::refresh_instances() {
 					this->clusters.push_back(RenderClusterInstance {
 						.minimum = field[index].minimum,
 						.maximum = field[index].maximum,
+						.entity = iterator.entity(index).id(),
 						.firstReference = 0,
 						.referenceCount = 0
 					});
@@ -233,6 +235,7 @@ void RenderScene::refresh_instances() {
 		});
 
 		std::uint32_t referenceEnd = 0;
+
 		for (RenderClusterInstance& cluster : this->clusters) {
 			if (cluster.referenceCount > std::numeric_limits<std::uint32_t>::max() - referenceEnd) {
 				throw std::overflow_error("Render cluster references exceed the frame index range");

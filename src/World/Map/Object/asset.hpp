@@ -2,6 +2,7 @@
 
 #include "World/Map/Object/geometry.hpp"
 #include "World/Map/Object/material.hpp"
+#include "World/Map/Object/impostor.hpp"
 
 #include <optional>
 #include <span>
@@ -13,9 +14,10 @@ namespace Northrend {
 
 class MapObjectAsset final {
 public:
-	explicit MapObjectAsset(M2&& model);
+	explicit MapObjectAsset(M2&& model, bool simplify = true, bool preserveBranches = false);
 	MapObjectAsset(const Wmo& root, std::span<const WmoGroup> groups, std::stop_token stopToken = {});
 
+	std::optional<ObjectImpostor> impostor;
 	[[nodiscard]] const MapObjectGeometry& geometry() const noexcept;
 	[[nodiscard]] std::span<const MapObjectMaterial> materials() const noexcept;
 

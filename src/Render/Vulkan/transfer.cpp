@@ -1,5 +1,6 @@
 #include "Render/Vulkan/transfer.hpp"
 
+#include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/device.hpp"
 #include "Render/Vulkan/Transfer/page.hpp"
 
@@ -7,7 +8,6 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
-#include <string>
 #include <utility>
 
 namespace Northrend {
@@ -24,11 +24,8 @@ VulkanTransferContext::VulkanTransferContext(VulkanDevice& device, const std::si
 			.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT | VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
 			.queueFamilyIndex = this->device.transfer_family()
 		};
-		VkResult result = vkCreateCommandPool(this->device.handle(), &poolInfo, nullptr, &this->pool);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to create the Vulkan transfer command pool: " + std::to_string(result));
-		}
+		check_vulkan(vkCreateCommandPool(this->device.handle(), &poolInfo, nullptr, &this->pool),
+			"Failed to create the Vulkan transfer command pool");
 
 		this->commandBuffers.resize(batchCount);
 		const VkCommandBufferAllocateInfo allocationInfo {
@@ -38,11 +35,8 @@ VulkanTransferContext::VulkanTransferContext(VulkanDevice& device, const std::si
 			.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
 			.commandBufferCount = static_cast<std::uint32_t>(this->commandBuffers.size())
 		};
-		result = vkAllocateCommandBuffers(this->device.handle(), &allocationInfo, this->commandBuffers.data());
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to allocate Vulkan transfer command buffers: " + std::to_string(result));
-		}
+		check_vulkan(vkAllocateCommandBuffers(this->device.handle(), &allocationInfo, this->commandBuffers.data()),
+			"Failed to allocate Vulkan transfer command buffers");
 	} catch (...) {
 		this->destroy();
 		throw;
@@ -120,11 +114,7 @@ VkCommandBuffer VulkanTransferContext::flush(const std::size_t batch, const std:
 
 	this->retired.reserve(this->retired.size() + this->buffers.size() + this->textures.size());
 	const VkCommandBuffer commandBuffer = this->commandBuffers[batch];
-	VkResult result = vkResetCommandBuffer(commandBuffer, 0);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to reset a Vulkan transfer command buffer: " + std::to_string(result));
-	}
+	check_vulkan(vkResetCommandBuffer(commandBuffer, 0), "Failed to reset a Vulkan transfer command buffer");
 
 	const VkCommandBufferBeginInfo beginInfo {
 		.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
@@ -132,11 +122,7 @@ VkCommandBuffer VulkanTransferContext::flush(const std::size_t batch, const std:
 		.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
 		.pInheritanceInfo = nullptr
 	};
-	result = vkBeginCommandBuffer(commandBuffer, &beginInfo);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to begin a Vulkan transfer command buffer: " + std::to_string(result));
-	}
+	check_vulkan(vkBeginCommandBuffer(commandBuffer, &beginInfo), "Failed to begin a Vulkan transfer command buffer");
 
 	const bool separateQueue = this->device.dedicated_transfer_queue();
 	std::vector<VkBufferMemoryBarrier> bufferBarriers;
@@ -149,6 +135,7 @@ VkCommandBuffer VulkanTransferContext::flush(const std::size_t batch, const std:
 		const VkBufferCopy
 			region {.srcOffset = upload.source.offset, .dstOffset = upload.destinationOffset, .size = upload.size};
 		vkCmdCopyBuffer(commandBuffer, this->pages[upload.source.page]->handle(), upload.destination, 1, &region);
+
 		if (!separateQueue) {
 			bufferBarriers.push_back(VkBufferMemoryBarrier {
 				.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
@@ -216,11 +203,7 @@ VkCommandBuffer VulkanTransferContext::flush(const std::size_t batch, const std:
 			1, &sampleBarrier);
 	}
 
-	result = vkEndCommandBuffer(commandBuffer);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to end a Vulkan transfer command buffer: " + std::to_string(result));
-	}
+	check_vulkan(vkEndCommandBuffer(commandBuffer), "Failed to end a Vulkan transfer command buffer");
 
 	for (const BufferUpload& upload : this->buffers) {
 		this->retired.push_back(RetiredAllocation {.serial = submissionSerial, .allocation = upload.source});

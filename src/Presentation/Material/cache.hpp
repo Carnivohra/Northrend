@@ -32,10 +32,12 @@ private:
 		MaterialProperties properties;
 		auto operator<=>(const Key&) const = default;
 	};
+
 	struct Entry final {
 		MaterialHandle handle;
 		std::size_t references = 0;
 	};
+
 	using Entries = std::map<Key, Entry>;
 	Entries entries;
 	std::vector<std::optional<Entries::iterator>> byHandle;

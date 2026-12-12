@@ -23,6 +23,7 @@ Adt::Adt(std::shared_ptr<const AssetData> data) : data(std::move(data)) {
 
 	const std::span<const std::byte> bytes = this->data->bytes();
 	this->fileVersion = chunk_version(bytes, "ADT");
+
 	switch (this->fileVersion) {
 	case 18:
 		this->parse_version18(bytes);

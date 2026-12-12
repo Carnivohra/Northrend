@@ -17,6 +17,7 @@ struct M2 final {
 		Vector3 normal;
 		std::array<float, 2> uv;
 	};
+
 	struct Batch final {
 		std::uint32_t firstIndex;
 		std::uint32_t indexCount;

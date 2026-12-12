@@ -3,6 +3,7 @@
 #include "Presentation/exchange.hpp"
 #include "Presentation/Texture/cache.hpp"
 #include "Render/renderer.hpp"
+#include "Render/scene.hpp"
 #include "World/Map/Terrain/material.hpp"
 #include "World/Map/Tile/change.hpp"
 #include "World/Map/Tile/tile.hpp"
@@ -67,6 +68,7 @@ void PresentationMap::apply(TileChange change, MeshHandleAllocator& meshAllocato
 	this->payloads[tile] = std::move(payload);
 	const auto queue = [tile](auto& list, const bool needed) {
 		const auto at = std::ranges::lower_bound(list, tile);
+
 		if (at != list.end() && *at == tile) {
 			if (!needed) {
 				list.erase(at);
@@ -174,11 +176,13 @@ void PresentationMap::update(const Camera& camera, const int width, const int he
 	static Timing cullingTiming;
 	const auto start = std::chrono::steady_clock::now();
 #endif
+	scene.occlusion.validate(camera, width, height);
 	this->visibility.update(camera, width, height);
 	this->terrain.update(camera, width, height, renderer, scene, this->visibility);
 	this->objects.update(camera, width, height, scene, this->visibility);
 #ifdef NORTHREND_GPU_PROFILING
 	const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start);
+
 	if (const auto summary = cullingTiming.record(elapsed.count())) {
 		Timing::write("CPU map culling", *summary);
 	}

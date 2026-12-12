@@ -68,8 +68,16 @@ void main() {
 		return;
 	}
 
-	const vec2 screenMinimum = clamp(minimum.xy * 0.5 + 0.5, vec2(0.0), vec2(1.0));
-	const vec2 screenMaximum = clamp(maximum.xy * 0.5 + 0.5, vec2(0.0), vec2(1.0));
+	// Do not carry a partial silhouette at the edge of an old view into a new one.
+	const vec2 guard = 2.0 / vec2(settings.extent);
+	const vec2 screenMinimum = minimum.xy * 0.5 + 0.5 - guard;
+	const vec2 screenMaximum = maximum.xy * 0.5 + 0.5 + guard;
+
+	if (any(lessThanEqual(screenMinimum, vec2(0.0))) || any(greaterThanEqual(screenMaximum, vec2(1.0)))) {
+		visibility[index] = 1U;
+		return;
+	}
+
 	const vec2 pixelSize = (screenMaximum - screenMinimum) * vec2(settings.extent);
 	const int level = clamp(int(ceil(log2(max(max(pixelSize.x, pixelSize.y), 1.0)))) - 1, 0,
 		int(settings.mipCount) - 1);
@@ -77,6 +85,7 @@ void main() {
 	const ivec2 first = min(ivec2(screenMinimum * vec2(extent)), extent - 1);
 	const ivec2 last = min(ivec2(screenMaximum * vec2(extent)), extent - 1);
 	float occluder = 1.0;
+
 	for (int y = first.y; y <= last.y; ++y) {
 		for (int x = first.x; x <= last.x; ++x) {
 			occluder = min(occluder, texelFetch(depthPyramid, ivec2(x, y), level).r);
@@ -85,5 +94,5 @@ void main() {
 
 	// Reverse-Z stores larger values closer to the camera. A small bias keeps
 	// touching geometry visible and avoids temporal flicker at silhouettes.
-	visibility[index] = maximum.z + 0.001 >= occluder ? 1U : 0U;
+	visibility[index] = maximum.z + max(0.000001, maximum.z * 0.02) >= occluder ? 1U : 0U;
 }

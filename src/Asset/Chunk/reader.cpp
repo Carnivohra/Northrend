@@ -18,12 +18,15 @@ std::uint32_t chunk_version(const std::span<const std::byte> bytes, const std::s
 			if (version || chunk->size() != sizeof(std::uint32_t)) {
 				throw std::runtime_error(std::string(format) + " version chunk is invalid");
 			}
+
 			version = read_little_endian<std::uint32_t>(chunk->bytes(), 0, "Invalid MVER chunk");
 		}
 	}
+
 	if (!version) {
 		throw std::runtime_error(std::string(format) + " is missing its format version");
 	}
+
 	return *version;
 }
 

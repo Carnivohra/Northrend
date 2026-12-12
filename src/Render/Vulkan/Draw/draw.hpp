@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Render/Material/material.hpp"
+#include "Render/sections.hpp"
 
 #include <cstdint>
 
@@ -14,6 +14,7 @@ struct VulkanDraw final {
 	std::uint32_t instanceCount;
 	std::uint32_t detailLevel;
 	MaterialHandle material;
+	TerrainShading shading = TerrainShading::layered;
 };
 
 }

@@ -1,20 +1,35 @@
 #include "Presentation/Texture/cache.hpp"
 
+#include "Asset/Format/BLP/blp.hpp"
 #include "Asset/Stream/priority.hpp"
 #include "Asset/system.hpp"
 #include "Render/renderer.hpp"
-#include "Render/Texture/data.hpp"
 
 #include <algorithm>
-#include <array>
 #include <exception>
-#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace Northrend {
+
+namespace {
+
+TextureHandle store_texture(TextureHandleAllocator& handles, const auto& data, Renderer& renderer) {
+	const TextureHandle texture = handles.allocate();
+
+	try {
+		renderer.store_texture(texture, data);
+	} catch (...) {
+		handles.release(texture);
+		throw;
+	}
+
+	return texture;
+}
+
+}
 
 PresentationTextureCache::PresentationTextureCache(AssetSystem& assets) noexcept : assets(assets) {}
 
@@ -85,7 +100,7 @@ void PresentationTextureCache::tick(Renderer& renderer) {
 			continue;
 		}
 
-		Blp blp = [&] {
+		const Blp blp = [&] {
 			try {
 				return Blp(entry.request.data());
 			} catch (const std::exception& exception) {
@@ -95,15 +110,7 @@ void PresentationTextureCache::tick(Renderer& renderer) {
 				throw std::runtime_error("Failed to parse texture " + path + ": " + exception.what());
 			}
 		}();
-		std::array<std::span<const std::byte>, Blp::MaximumMipCount> mips;
-
-		for (std::size_t mip = 0; mip < blp.mip_count(); ++mip) {
-			mips[mip] = blp.mip_data(mip);
-		}
-
-		const TextureData data(texture_format(blp.format()), blp.width(), blp.height(),
-			std::span<const std::span<const std::byte>>(mips.data(), blp.mip_count()));
-		renderer.store_texture(entry.texture, data);
+		renderer.store_texture(entry.texture, blp.texture());
 		entry.uploaded = true;
 		entry.request = {};
 		this->pending[position] = this->pending.back();
@@ -133,29 +140,11 @@ void PresentationTextureCache::clear(Renderer& renderer) {
 }
 
 TextureHandle PresentationTextureCache::store(const TextureData& data, Renderer& renderer) {
-	const TextureHandle texture = this->handles.allocate();
-
-	try {
-		renderer.store_texture(texture, data);
-	} catch (...) {
-		this->handles.release(texture);
-		throw;
-	}
-
-	return texture;
+	return store_texture(this->handles, data, renderer);
 }
 
 TextureHandle PresentationTextureCache::store(const TextureBlendData& data, Renderer& renderer) {
-	const TextureHandle texture = this->handles.allocate();
-
-	try {
-		renderer.store_texture(texture, data);
-	} catch (...) {
-		this->handles.release(texture);
-		throw;
-	}
-
-	return texture;
+	return store_texture(this->handles, data, renderer);
 }
 
 void PresentationTextureCache::remove(const TextureHandle texture, Renderer& renderer) {
@@ -171,21 +160,6 @@ TextureHandle PresentationTextureCache::find(const AssetId& asset) const {
 bool PresentationTextureCache::ready(const AssetId& asset) const {
 	const auto existing = this->entries.find(asset.path());
 	return existing != this->entries.end() && existing->second->uploaded;
-}
-
-TextureFormat PresentationTextureCache::texture_format(const Blp::Format format) noexcept {
-	switch (format) {
-	case Blp::Format::bgra8:
-		return TextureFormat::bgra8Srgb;
-	case Blp::Format::bc1:
-		return TextureFormat::bc1Srgb;
-	case Blp::Format::bc2:
-		return TextureFormat::bc2Srgb;
-	case Blp::Format::bc3:
-		return TextureFormat::bc3Srgb;
-	}
-
-	return TextureFormat::bc1Srgb;
 }
 
 void PresentationTextureCache::remove_pending(const PresentationTextureEntry& entry) noexcept {

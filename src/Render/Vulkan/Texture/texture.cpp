@@ -1,5 +1,6 @@
 #include "Render/Vulkan/Texture/texture.hpp"
 
+#include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/device.hpp"
 #include "Render/Vulkan/Texture/allocator.hpp"
 
@@ -10,13 +11,13 @@
 #include <array>
 #include <limits>
 #include <stdexcept>
-#include <string>
 
 namespace Northrend {
 
 VulkanTexture::VulkanTexture(VulkanDevice& device, VulkanTextureAllocator& allocator, const TextureFormat format,
 	const std::uint32_t width, const std::uint32_t height, const std::uint32_t layers, const std::size_t mipCount,
-	const bool array, const VkImageUsageFlags usage) : device(device), allocator(allocator) {
+	const bool array, const std::size_t cutoutMipCount, const VkImageUsageFlags usage) :
+	device(device), allocator(allocator) {
 	if (width == 0 || height == 0 || layers == 0 || mipCount == 0 ||
 		mipCount > std::numeric_limits<std::uint32_t>::max()) {
 		throw std::invalid_argument("Vulkan texture dimensions are invalid");
@@ -63,9 +64,7 @@ VulkanTexture::VulkanTexture(VulkanDevice& device, VulkanTextureAllocator& alloc
 		std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - imageStart).count();
 #endif
 
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create Vulkan texture image: " + std::to_string(result));
-	}
+	check_vulkan(result, "Failed to create Vulkan texture image");
 
 	try {
 		VkMemoryRequirements requirements;
@@ -96,27 +95,18 @@ VulkanTexture::VulkanTexture(VulkanDevice& device, VulkanTextureAllocator& alloc
 		}
 
 		this->allocation = this->allocator.allocate(requirements, this->image, dedicated);
-		result = vkBindImageMemory(this->device.handle(), this->image, this->allocator.memory(this->allocation),
-			this->allocation.offset);
+		check_vulkan(vkBindImageMemory(this->device.handle(), this->image, this->allocator.memory(this->allocation),
+						 this->allocation.offset),
+			"Failed to bind Vulkan texture memory");
 
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to bind Vulkan texture memory: " + std::to_string(result));
-		}
-
-		const VkImageViewCreateInfo viewInfo {
+		VkImageViewCreateInfo viewInfo {
 			.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
 			.pNext = nullptr,
 			.flags = 0,
 			.image = this->image,
 			.viewType = array ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D,
 			.format = vkFormat,
-			.components =
-				VkComponentMapping {
-					.r = VK_COMPONENT_SWIZZLE_IDENTITY,
-					.g = VK_COMPONENT_SWIZZLE_IDENTITY,
-					.b = VK_COMPONENT_SWIZZLE_IDENTITY,
-					.a = VK_COMPONENT_SWIZZLE_IDENTITY
-				},
+			.components = {},
 			.subresourceRange = VkImageSubresourceRange {
 				.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
 				.baseMipLevel = 0,
@@ -125,10 +115,13 @@ VulkanTexture::VulkanTexture(VulkanDevice& device, VulkanTextureAllocator& alloc
 				.layerCount = layers
 			}
 		};
-		result = vkCreateImageView(this->device.handle(), &viewInfo, nullptr, &this->imageView);
+		check_vulkan(vkCreateImageView(this->device.handle(), &viewInfo, nullptr, &this->imageView),
+			"Failed to create Vulkan texture view");
 
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to create Vulkan texture view: " + std::to_string(result));
+		if (cutoutMipCount < mipCount) {
+			viewInfo.subresourceRange.levelCount = static_cast<std::uint32_t>(cutoutMipCount);
+			check_vulkan(vkCreateImageView(this->device.handle(), &viewInfo, nullptr, &this->cutoutView),
+				"Failed to create Vulkan cutout texture view");
 		}
 	} catch (...) {
 		this->destroy();
@@ -144,8 +137,8 @@ VkImage VulkanTexture::handle() const noexcept {
 	return this->image;
 }
 
-VkImageView VulkanTexture::view() const noexcept {
-	return this->imageView;
+VkImageView VulkanTexture::view(bool cutout) const noexcept {
+	return cutout && this->cutoutView ? this->cutoutView : this->imageView;
 }
 
 #ifdef NORTHREND_GPU_PROFILING
@@ -174,6 +167,11 @@ VkFormat VulkanTexture::vulkan_format(const TextureFormat format) noexcept {
 }
 
 void VulkanTexture::destroy() noexcept {
+	if (this->cutoutView != VK_NULL_HANDLE) {
+		vkDestroyImageView(this->device.handle(), this->cutoutView, nullptr);
+		this->cutoutView = VK_NULL_HANDLE;
+	}
+
 	if (this->imageView != VK_NULL_HANDLE) {
 		vkDestroyImageView(this->device.handle(), this->imageView, nullptr);
 		this->imageView = VK_NULL_HANDLE;

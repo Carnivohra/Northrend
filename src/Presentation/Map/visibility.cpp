@@ -13,6 +13,7 @@ static_assert(TileGrid::TileCount <= std::numeric_limits<std::uint16_t>::max());
 void MapVisibility::add(const std::size_t tile, const Vector3& minimum, const Vector3& maximum) noexcept {
 	auto& entry = this->tiles[tile];
 	auto& [low, high] = entry.bounds;
+
 	if (entry.references++ == 0) {
 		entry.position = static_cast<std::uint16_t>(this->activeCount);
 		this->active[this->activeCount++] = static_cast<std::uint16_t>(tile);
@@ -23,14 +24,16 @@ void MapVisibility::add(const std::size_t tile, const Vector3& minimum, const Ve
 			maximum.y <= high.y && maximum.z <= high.z) {
 			return;
 		}
-		low = {std::min(low.x, minimum.x), std::min(low.y, minimum.y), std::min(low.z, minimum.z)};
-		high = {std::max(high.x, maximum.x), std::max(high.y, maximum.y), std::max(high.z, maximum.z)};
+
+		entry.bounds.expand(minimum, maximum);
 	}
+
 	this->dirty = true;
 }
 
 void MapVisibility::remove(const std::size_t tile) noexcept {
 	auto& entry = this->tiles[tile];
+
 	// Keep a conservative box until the final owner leaves, including owners from adjacent ADTs.
 	if (--entry.references == 0) {
 		const auto moved = this->active[--this->activeCount];
@@ -62,6 +65,7 @@ void MapVisibility::update(const Camera& camera, const int width, const int heig
 	}
 
 	this->visibleCount = 0;
+
 	for (const auto tile : std::span(this->active).first(this->activeCount)) {
 		auto& entry = this->tiles[tile];
 		const auto& [lo, hi] = entry.bounds;
@@ -69,10 +73,12 @@ void MapVisibility::update(const Camera& camera, const int width, const int heig
 		const float pad = camera_padding(lo, hi, camera.position);
 		entry.planes = this->view->intersecting_planes({lo.x - pad, lo.y - pad, lo.z - pad},
 			{hi.x + pad, hi.y + pad, hi.z + pad});
+
 		if (entry.planes != Frustum::Outside) {
 			this->visible[this->visibleCount++] = tile;
 		}
 	}
+
 	this->dirty = false;
 }
 

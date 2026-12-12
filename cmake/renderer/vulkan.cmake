@@ -39,6 +39,9 @@ target_sources(Northrend
     Render/Vulkan/uniform.hpp
     Render/Vulkan/buffer.cpp
     Render/Vulkan/buffer.hpp
+    Render/Vulkan/ranges.cpp
+    Render/Vulkan/ranges.hpp
+    Render/Vulkan/result.hpp
     Render/Vulkan/commands.cpp
     Render/Vulkan/commands.hpp
     Render/Vulkan/Depth/pyramid.cpp
@@ -93,6 +96,8 @@ target_sources(Northrend
     Render/Vulkan/Transfer/segment.hpp
     Render/Vulkan/Visibility/pass.cpp
     Render/Vulkan/Visibility/pass.hpp
+    Render/Vulkan/Shader/Mesh/impostor.vert
+    Render/Vulkan/Shader/Mesh/impostor.frag
     Render/Vulkan/Shader/Mesh/fragment.frag
     Render/Vulkan/Shader/Mesh/terrain.frag
     Render/Vulkan/Shader/Mesh/vertex.vert
@@ -101,6 +106,7 @@ target_sources(Northrend
     Render/Vulkan/Shader/Mesh/frame.glsl
     Render/Vulkan/Shader/Mesh/world.vert
     Render/Vulkan/Shader/Depth/pyramid.comp
+    Render/Vulkan/Shader/Texture/weights.glsl
     Render/Vulkan/Shader/Texture/blend.comp
     Render/Vulkan/Shader/Visibility/cluster.comp
     Render/Vulkan/swapchain.cpp
@@ -124,6 +130,8 @@ if(NORTHREND_GPU_PROFILING)
       NORTHREND_GPU_PROFILING)
 endif()
 
+northrend_embed_spirv(Render/Vulkan/Shader/Mesh/impostor-vertex.spv ImpostorVertex Mesh/impostor-vertex)
+northrend_embed_spirv(Render/Vulkan/Shader/Mesh/impostor-fragment.spv ImpostorFragment Mesh/impostor-fragment)
 northrend_embed_spirv(
   Render/Vulkan/Shader/Visibility/cluster.spv
   ClusterVisibility

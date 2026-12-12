@@ -1,7 +1,6 @@
 #include "Render/Vulkan/Platform/Linux/wayland.hpp"
 
-#include <stdexcept>
-#include <string>
+#include "Render/Vulkan/result.hpp"
 
 namespace Northrend::VulkanPlatform {
 
@@ -15,11 +14,8 @@ VkSurfaceKHR create_wayland_surface(VkInstance instance, const WaylandWindowHand
 	};
 
 	VkSurfaceKHR surface = VK_NULL_HANDLE;
-	const VkResult result = vkCreateWaylandSurfaceKHR(instance, &createInfo, nullptr, &surface);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create Vulkan Wayland surface: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateWaylandSurfaceKHR(instance, &createInfo, nullptr, &surface),
+		"Failed to create Vulkan Wayland surface");
 
 	return surface;
 }

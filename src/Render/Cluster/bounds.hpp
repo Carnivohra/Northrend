@@ -2,6 +2,7 @@
 
 #include "Math/vector.hpp"
 
+#include <algorithm>
 #include <type_traits>
 
 namespace Northrend {
@@ -9,6 +10,20 @@ namespace Northrend {
 struct RenderClusterBounds final {
 	Vector3 minimum;
 	Vector3 maximum;
+
+	void expand(const Vector3& low, const Vector3& high) noexcept {
+		this->minimum =
+			{std::min(this->minimum.x, low.x), std::min(this->minimum.y, low.y), std::min(this->minimum.z, low.z)};
+		this->maximum =
+			{std::max(this->maximum.x, high.x), std::max(this->maximum.y, high.y), std::max(this->maximum.z, high.z)};
+	}
+
+	[[nodiscard]] float nearest_depth(const Vector3& eye, const Vector3& forward) const noexcept {
+		const auto& lo = this->minimum;
+		const auto& hi = this->maximum;
+		return forward.x * ((forward.x >= 0 ? lo.x : hi.x) - eye.x) +
+			forward.y * ((forward.y >= 0 ? lo.y : hi.y) - eye.y) + forward.z * ((forward.z >= 0 ? lo.z : hi.z) - eye.z);
+	}
 };
 
 static_assert(std::is_trivially_copyable_v<RenderClusterBounds>);

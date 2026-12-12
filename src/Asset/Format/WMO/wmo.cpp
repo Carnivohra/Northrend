@@ -19,6 +19,7 @@ Wmo::Wmo(std::shared_ptr<const AssetData> data) : data(std::move(data)) {
 	}
 
 	this->fileVersion = chunk_version(this->data->bytes(), "WMO");
+
 	switch (this->fileVersion) {
 	case 17:
 		this->parse_version17();

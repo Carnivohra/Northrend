@@ -12,6 +12,7 @@ namespace Northrend {
 
 Wdt::Wdt(const std::span<const std::byte> bytes) {
 	this->fileVersion = chunk_version(bytes, "WDT");
+
 	switch (this->fileVersion) {
 	case 18:
 		this->parse_version18(bytes);

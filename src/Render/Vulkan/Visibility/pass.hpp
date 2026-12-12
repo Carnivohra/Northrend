@@ -27,7 +27,7 @@ public:
 	VulkanVisibilityPass(const VulkanVisibilityPass&) = delete;
 	VulkanVisibilityPass& operator=(const VulkanVisibilityPass&) = delete;
 
-	void collect(std::size_t imageIndex, const RenderFrame& frame);
+	void collect(std::uint64_t completedSerial, const RenderFrame& frame);
 	void prepare(std::size_t imageIndex, const RenderFrame& frame, const Matrix4& viewProjection);
 	[[nodiscard]] bool dispatches(std::size_t imageIndex) const noexcept;
 	void record(VkCommandBuffer commandBuffer, std::size_t imageIndex) const noexcept;
@@ -69,7 +69,6 @@ private:
 	};
 
 	[[nodiscard]] static std::size_t buffer_capacity(std::size_t required) noexcept;
-	[[nodiscard]] static bool camera_compatible(const Camera& submitted, const Camera& current) noexcept;
 	void create_layout();
 	void create_sampler();
 	void create_slots(const VulkanDepthPyramid& depthPyramid, std::size_t imageCount);
@@ -89,6 +88,7 @@ private:
 	std::vector<Slot> slots;
 	std::vector<std::uint8_t> instanceVisibility;
 	std::vector<std::uint8_t> pendingVisibility;
+	std::vector<std::uint64_t> hiddenClusters;
 	std::vector<std::uint8_t> occlusionHistory;
 	std::vector<std::uint16_t> membershipCounts;
 	std::vector<std::uint16_t> occludedMemberships;

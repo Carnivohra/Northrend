@@ -23,6 +23,7 @@ void SDL3Input::process(const SDL_Event& event, Input& input) noexcept {
 				input.gamepad().move(*axis, axis_value(*axis, event.gaxis.value));
 			}
 		}
+
 		break;
 	case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
 	case SDL_EVENT_GAMEPAD_BUTTON_UP:
@@ -35,6 +36,7 @@ void SDL3Input::process(const SDL_Event& event, Input& input) noexcept {
 				}
 			}
 		}
+
 		break;
 	case SDL_EVENT_KEY_DOWN:
 		input.keyboard().press(key(event.key.scancode));
@@ -46,11 +48,13 @@ void SDL3Input::process(const SDL_Event& event, Input& input) noexcept {
 		if (const std::optional<MouseButton> button = mouse_button(event.button.button)) {
 			input.mouse().press(*button);
 		}
+
 		break;
 	case SDL_EVENT_MOUSE_BUTTON_UP:
 		if (const std::optional<MouseButton> button = mouse_button(event.button.button)) {
 			input.mouse().release(*button);
 		}
+
 		break;
 	case SDL_EVENT_MOUSE_MOTION:
 		input.mouse().move(event.motion.x, event.motion.y, event.motion.xrel, event.motion.yrel);

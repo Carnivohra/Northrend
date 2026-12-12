@@ -57,8 +57,30 @@ public:
 	}
 
 	[[nodiscard]] RenderFrame frame();
+
 	RenderInstanceGroups& instance_groups() noexcept {
 		return this->instanceGroups;
+	}
+
+	ClusterOcclusion occlusion;
+
+	// Removing a depth writer can reveal other clusters even when its own bounds do not change.
+	void invalidate_occlusion() noexcept {
+		occlusion.clear();
+		++clustersRevision;
+	}
+
+	Entity add_cluster(const RenderClusterBounds& bounds) {
+		const auto entity = state.create();
+
+		try {
+			state.emplace<RenderClusterBounds>(entity, bounds);
+		} catch (...) {
+			state.destroy(entity);
+			throw;
+		}
+
+		return entity;
 	}
 
 private:

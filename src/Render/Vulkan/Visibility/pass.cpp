@@ -1,5 +1,6 @@
 #include "Render/Vulkan/Visibility/pass.hpp"
 
+#include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/Shader/module.hpp"
 #include "Render/Vulkan/Depth/pyramid.hpp"
 #include "Render/Vulkan/Shader/Visibility/cluster.hpp"
@@ -18,8 +19,6 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
-#include <stdexcept>
-#include <string>
 
 namespace Northrend {
 
@@ -41,27 +40,45 @@ VulkanVisibilityPass::~VulkanVisibilityPass() {
 	this->destroy();
 }
 
-void VulkanVisibilityPass::collect(const std::size_t imageIndex, const RenderFrame& frame) {
-	Slot& slot = this->slots[imageIndex];
+void VulkanVisibilityPass::collect(const std::uint64_t completedSerial, const RenderFrame& frame) {
+	// All earlier submissions on this queue have completed as well. Use the freshest
+	// valid readback, independently of which swapchain image was just acquired.
+	Slot* latest = nullptr;
 
-	if (!slot.pending || slot.submissionSerial <= this->lastCollectedSerial) {
+	for (auto& candidate : this->slots) {
+		if (candidate.pending && candidate.submissionSerial <= completedSerial) {
+			candidate.pending = false;
+
+			if (candidate.submissionSerial > this->lastCollectedSerial &&
+				(!latest || latest->submissionSerial < candidate.submissionSerial)) {
+				latest = &candidate;
+			}
+		}
+	}
+
+	if (!latest) {
 		if (this->instanceVisibility.size() != frame.instances.size() ||
 			(this->hasOcclusionHistory &&
 				(this->membershipRevision != frame.clustersRevision ||
 					this->occlusionInstanceRevision != frame.instancesRevision ||
-					!camera_compatible(this->occlusionCamera, frame.camera)))) {
+					!ClusterOcclusion::compatible(this->occlusionCamera, frame.camera)))) {
+			frame.occlusion.clear();
 			this->reset_visibility(frame.instances.size(), frame.clustersRevision);
 		}
 
 		return;
 	}
 
-	slot.pending = false;
+	const auto& slot = *latest;
 	this->lastCollectedSerial = slot.submissionSerial;
 
 	if (slot.clusterRevision != frame.clustersRevision || slot.instanceRevision != frame.instancesRevision ||
-		slot.clusterCount != frame.clusters.size() || !camera_compatible(slot.camera, frame.camera)) {
+		slot.clusterCount != frame.clusters.size() || !ClusterOcclusion::compatible(slot.camera, frame.camera)) {
+		frame.occlusion.clear();
 		this->reset_visibility(frame.instances.size(), frame.clustersRevision);
+		// Probe periodically during streaming and fast motion instead of rebuilding
+		// a depth pyramid every frame for results we cannot safely apply.
+		this->nextProbe = std::chrono::steady_clock::now() + ProbeInterval;
 		return;
 	}
 
@@ -69,6 +86,7 @@ void VulkanVisibilityPass::collect(const std::size_t imageIndex, const RenderFra
 
 	if (std::ranges::find(results, 0U) == results.end()) {
 		if (this->hasOcclusionHistory || this->instanceVisibility.size() != frame.instances.size()) {
+			frame.occlusion.clear();
 			this->reset_visibility(frame.instances.size(), frame.clustersRevision);
 		}
 
@@ -95,7 +113,7 @@ void VulkanVisibilityPass::collect(const std::size_t imageIndex, const RenderFra
 void VulkanVisibilityPass::apply_occlusion(const Slot& slot, const RenderFrame& frame) {
 	if (this->hasOcclusionHistory &&
 		(this->occlusionInstanceRevision != slot.instanceRevision ||
-			camera_compatible(this->occlusionCamera, slot.camera))) {
+			!ClusterOcclusion::compatible(this->occlusionCamera, slot.camera))) {
 		this->occlusionHistory.clear();
 	}
 
@@ -117,6 +135,7 @@ void VulkanVisibilityPass::apply_occlusion(const Slot& slot, const RenderFrame& 
 		this->occlusionHistory.assign(frame.clusters.size(), 0);
 	}
 
+	this->hiddenClusters.clear();
 	this->pendingVisibility.assign(frame.instances.size(), 1);
 	this->occludedMemberships.assign(frame.instances.size(), 0);
 
@@ -130,6 +149,11 @@ void VulkanVisibilityPass::apply_occlusion(const Slot& slot, const RenderFrame& 
 		}
 
 		const RenderClusterInstance& cluster = frame.clusters[clusterIndex];
+
+		if (cluster.referenceCount == 0) {
+			this->hiddenClusters.push_back(cluster.entity);
+		}
+
 		const std::size_t end = static_cast<std::size_t>(cluster.firstReference) + cluster.referenceCount;
 
 		for (std::size_t referenceIndex = cluster.firstReference;
@@ -150,6 +174,7 @@ void VulkanVisibilityPass::apply_occlusion(const Slot& slot, const RenderFrame& 
 		}
 	}
 
+	frame.occlusion.publish(this->hiddenClusters, slot.camera);
 	this->hasOcclusionHistory = true;
 	this->occlusionCamera = slot.camera;
 	this->occlusionInstanceRevision = slot.instanceRevision;
@@ -290,19 +315,6 @@ std::size_t VulkanVisibilityPass::buffer_capacity(const std::size_t required) no
 	return std::bit_ceil(std::max(required, std::size_t {64}));
 }
 
-bool VulkanVisibilityPass::camera_compatible(const Camera& submitted, const Camera& current) noexcept {
-	const float x = submitted.position.x - current.position.x;
-	const float y = submitted.position.y - current.position.y;
-	const float z = submitted.position.z - current.position.z;
-	const float distanceSquared = x * x + y * y + z * z;
-	const float orientationDot = std::abs(submitted.orientation.x * current.orientation.x +
-		submitted.orientation.y * current.orientation.y + submitted.orientation.z * current.orientation.z +
-		submitted.orientation.w * current.orientation.w);
-	return distanceSquared <= 4.0F && orientationDot >= 0.99999F &&
-		submitted.verticalFieldOfView == current.verticalFieldOfView && submitted.nearPlane == current.nearPlane &&
-		submitted.farPlane == current.farPlane;
-}
-
 void VulkanVisibilityPass::create_layout() {
 	const std::array<VkDescriptorSetLayoutBinding, 4> bindings {
 		VkDescriptorSetLayoutBinding {
@@ -341,12 +353,8 @@ void VulkanVisibilityPass::create_layout() {
 		.bindingCount = static_cast<std::uint32_t>(bindings.size()),
 		.pBindings = bindings.data()
 	};
-	VkResult result = vkCreateDescriptorSetLayout(this->device.handle(), &descriptorInfo, nullptr,
-		&this->descriptorLayout);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create a Vulkan visibility descriptor layout: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateDescriptorSetLayout(this->device.handle(), &descriptorInfo, nullptr, &this->descriptorLayout),
+		"Failed to create a Vulkan visibility descriptor layout");
 
 	const VkPipelineLayoutCreateInfo pipelineInfo {
 		.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
@@ -357,11 +365,8 @@ void VulkanVisibilityPass::create_layout() {
 		.pushConstantRangeCount = 0,
 		.pPushConstantRanges = nullptr
 	};
-	result = vkCreatePipelineLayout(this->device.handle(), &pipelineInfo, nullptr, &this->pipelineLayout);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create a Vulkan visibility pipeline layout: " + std::to_string(result));
-	}
+	check_vulkan(vkCreatePipelineLayout(this->device.handle(), &pipelineInfo, nullptr, &this->pipelineLayout),
+		"Failed to create a Vulkan visibility pipeline layout");
 }
 
 void VulkanVisibilityPass::create_sampler() {
@@ -385,11 +390,8 @@ void VulkanVisibilityPass::create_sampler() {
 		.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK,
 		.unnormalizedCoordinates = VK_FALSE
 	};
-	const VkResult result = vkCreateSampler(this->device.handle(), &createInfo, nullptr, &this->sampler);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create a Vulkan visibility sampler: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateSampler(this->device.handle(), &createInfo, nullptr, &this->sampler),
+		"Failed to create a Vulkan visibility sampler");
 }
 
 void VulkanVisibilityPass::create_slots(const VulkanDepthPyramid& depthPyramid, const std::size_t imageCount) {
@@ -415,11 +417,8 @@ void VulkanVisibilityPass::create_slots(const VulkanDepthPyramid& depthPyramid, 
 		.poolSizeCount = static_cast<std::uint32_t>(sizes.size()),
 		.pPoolSizes = sizes.data()
 	};
-	VkResult result = vkCreateDescriptorPool(this->device.handle(), &poolInfo, nullptr, &this->descriptorPool);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create a Vulkan visibility descriptor pool: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateDescriptorPool(this->device.handle(), &poolInfo, nullptr, &this->descriptorPool),
+		"Failed to create a Vulkan visibility descriptor pool");
 
 	const std::vector<VkDescriptorSetLayout> layouts(imageCount, this->descriptorLayout);
 	std::vector<VkDescriptorSet> descriptors(imageCount);
@@ -430,11 +429,8 @@ void VulkanVisibilityPass::create_slots(const VulkanDepthPyramid& depthPyramid, 
 		.descriptorSetCount = static_cast<std::uint32_t>(imageCount),
 		.pSetLayouts = layouts.data()
 	};
-	result = vkAllocateDescriptorSets(this->device.handle(), &allocateInfo, descriptors.data());
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to allocate Vulkan visibility descriptor sets: " + std::to_string(result));
-	}
+	check_vulkan(vkAllocateDescriptorSets(this->device.handle(), &allocateInfo, descriptors.data()),
+		"Failed to allocate Vulkan visibility descriptor sets");
 
 	this->slots.resize(imageCount);
 

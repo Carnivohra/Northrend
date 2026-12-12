@@ -37,7 +37,6 @@ private:
 
 	VulkanMeshArena& arena;
 	VulkanMeshAllocation allocation;
-	VkDeviceSize indexBase = 0;
 	std::vector<Level> levels;
 	std::size_t levelsPerSection;
 	VkIndexType indexType;

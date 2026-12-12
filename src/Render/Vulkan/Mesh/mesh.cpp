@@ -21,38 +21,44 @@ VulkanMesh::VulkanMesh(VulkanMeshArena& arena, const MeshData& data) :
 	std::vector<VulkanTransferSegment> segments;
 	segments.reserve(sourceLevels.size() + 1);
 
+	// The full-resolution sections stay contiguous so adjacent draws can be merged.
+	VkDeviceSize baseSize = 0;
+	std::size_t baseSegments = 0;
+
 	for (std::size_t lod = 0; lod < this->levelsPerSection; ++lod) {
 		for (std::size_t index = lod; index < sourceLevels.size(); index += this->levelsPerSection) {
-			const MeshLevel& level = sourceLevels[index];
-			this->levels[index] =
-				Level {.indexOffset = offset, .indexCount = level.indexCount, .firstVertex = level.firstVertex};
+			const auto& level = sourceLevels[index];
+			auto& result = this->levels[index];
+			result = {.indexOffset = offset, .indexCount = level.indexCount, .firstVertex = level.firstVertex};
 
-			if (!level.indices.empty()) {
-				segments.push_back({.data = level.indices, .offset = offset});
+			if (level.indices.empty()) {
+				continue;
+			}
+
+			// Preserved material sections often reference their original indices at every LOD.
+			for (auto prior = index - lod; prior < index; ++prior) {
+				if (sourceLevels[prior].indices.data() == level.indices.data() &&
+					sourceLevels[prior].indices.size() == level.indices.size()) {
+					result.indexOffset = this->levels[prior].indexOffset;
+					break;
+				}
+			}
+
+			if (result.indexOffset != offset) {
+				continue;
 			}
 
 			if (level.indices.size_bytes() > std::numeric_limits<VkDeviceSize>::max() - offset) {
 				throw std::overflow_error("Vulkan mesh size overflow");
 			}
 
+			segments.push_back({.data = level.indices, .offset = offset});
 			offset += level.indices.size_bytes();
 		}
-	}
 
-	const VulkanTransferSegment vertexSegment {.data = vertices, .offset = 0};
-
-	if (data.reusable_indices()) {
-		if (const auto shared = this->arena.allocate_with_shared_indices(vertices.size_bytes(), offset, segments)) {
-			this->allocation = shared->vertices;
-			this->indexBase = shared->indexOffset;
-
-			try {
-				this->arena.upload(this->allocation, vertices.size_bytes(), std::span(&vertexSegment, 1));
-			} catch (...) {
-				this->arena.release(this->allocation);
-				throw;
-			}
-			return;
+		if (lod == 0) {
+			baseSize = offset;
+			baseSegments = segments.size();
 		}
 	}
 
@@ -62,17 +68,41 @@ VulkanMesh::VulkanMesh(VulkanMeshArena& arena, const MeshData& data) :
 		throw std::overflow_error("Vulkan mesh size overflow");
 	}
 
-	for (auto& segment : segments) {
-		segment.offset += vertexSize;
+	VkDeviceSize sharedSize = 0, sharedOffset = 0;
+	auto privateSegments = std::span(segments);
+
+	if (data.reusable_indices()) {
+		const auto shared = this->arena.allocate_with_shared_indices(vertexSize + (offset - baseSize), baseSize,
+			privateSegments.first(baseSegments));
+
+		if (shared) {
+			this->allocation = shared->vertices;
+			sharedSize = baseSize;
+			sharedOffset = shared->indexOffset;
+			privateSegments = privateSegments.subspan(baseSegments);
+		}
 	}
 
-	segments.push_back(vertexSegment);
-	offset += vertexSize;
-	this->allocation = this->arena.allocate(offset);
-	this->indexBase = this->allocation.offset + vertexSize;
+	const auto privateSize = vertexSize + (offset - sharedSize);
+
+	if (!sharedSize) {
+		this->allocation = this->arena.allocate(privateSize);
+	}
+
+	for (auto& level : this->levels) {
+		level.indexOffset = level.indexOffset < sharedSize ?
+			sharedOffset + level.indexOffset :
+			this->allocation.offset + vertexSize + (level.indexOffset - sharedSize);
+	}
+
+	for (auto& segment : privateSegments) {
+		segment.offset = vertexSize + (segment.offset - sharedSize);
+	}
 
 	try {
-		this->arena.upload(this->allocation, offset, segments);
+		// Copy the vertex segment into the reserved trailing slot. Skip any shared prefix during upload.
+		segments.push_back({.data = vertices, .offset = 0});
+		this->arena.upload(this->allocation, privateSize, std::span(segments).subspan(sharedSize ? baseSegments : 0));
 	} catch (...) {
 		this->arena.release(this->allocation);
 		throw;
@@ -95,7 +125,7 @@ VulkanDraw VulkanMesh::draw(const std::size_t section, const std::size_t level) 
 	const Level& selected = this->levels[section * this->levelsPerSection + level];
 	const VkDeviceSize indexSize = this->indexType == VK_INDEX_TYPE_UINT16 ? sizeof(std::uint16_t) :
 																			 sizeof(std::uint32_t);
-	const VkDeviceSize absoluteIndexOffset = this->indexBase + selected.indexOffset;
+	const VkDeviceSize absoluteIndexOffset = selected.indexOffset;
 	const VkDeviceSize firstIndex = absoluteIndexOffset / indexSize;
 
 	if (this->allocation.offset % sizeof(MeshVertex) != 0) {

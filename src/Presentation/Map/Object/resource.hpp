@@ -2,6 +2,7 @@
 
 #include "Render/Material/material.hpp"
 #include "Render/Mesh/mesh.hpp"
+#include "Render/Texture/texture.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -34,6 +35,15 @@ public:
 	[[nodiscard]] const std::shared_ptr<const MapObjectAsset>& model() const noexcept {
 		return objectModel;
 	}
+
+	[[nodiscard]] MeshHandle impostor_mesh() const noexcept {
+		return impostorMesh;
+	}
+
+	[[nodiscard]] MaterialHandle impostor_material() const noexcept {
+		return impostorMaterial;
+	}
+
 	[[nodiscard]] MeshHandle mesh() const noexcept;
 	[[nodiscard]] MaterialHandle material(std::size_t index) const noexcept;
 	[[nodiscard]] bool stored() const noexcept;
@@ -44,7 +54,9 @@ private:
 	std::shared_ptr<const MapObjectAsset> objectModel;
 	std::vector<const AssetId*> retainedTextures;
 	std::vector<MaterialHandle> objectMaterials;
-	MeshHandle objectMesh;
+	MeshHandle objectMesh, impostorMesh;
+	MaterialHandle impostorMaterial;
+	TextureHandle impostorColor, impostorSurface;
 	std::size_t references = 0;
 	bool texturesRetained = false;
 	bool uploadComplete = false;

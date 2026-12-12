@@ -1,5 +1,6 @@
 #include "Render/Vulkan/uniform.hpp"
 
+#include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/buffer.hpp"
 #include "Render/Vulkan/device.hpp"
 #include "Render/frame.hpp"
@@ -8,8 +9,6 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
-#include <stdexcept>
-#include <string>
 #include <vector>
 
 namespace Northrend {
@@ -81,12 +80,16 @@ const Matrix4& VulkanFrameUniform::update(std::size_t imageIndex, const RenderFr
 		if (this->rotateProjection) {
 			projection = this->surfaceMatrix * projection;
 		}
+
 		this->data.viewProjection = projection * frame.view;
+		const auto& eye = frame.camera.position;
+		this->data.eye = {eye.x, eye.y, eye.z, 0.0F};
 		this->cameraRevision = frame.cameraRevision;
 		++this->uploadRevision;
 	}
 
 	const auto& light = frame.light;
+
 	if (!this->initialized || light.revision != this->lightRevision) {
 		const auto& direction = light.direction;
 		const float length = std::sqrt(
@@ -97,6 +100,7 @@ const Matrix4& VulkanFrameUniform::update(std::size_t imageIndex, const RenderFr
 		this->lightRevision = light.revision;
 		++this->uploadRevision;
 	}
+
 	this->initialized = true;
 	Buffer& buffer = this->buffers[imageIndex];
 
@@ -104,6 +108,7 @@ const Matrix4& VulkanFrameUniform::update(std::size_t imageIndex, const RenderFr
 		std::memcpy(buffer.mapped, &this->data, sizeof(this->data));
 		buffer.uploadRevision = this->uploadRevision;
 	}
+
 	return this->data.viewProjection;
 }
 
@@ -132,12 +137,8 @@ void VulkanFrameUniform::create_layout() {
 		.bindingCount = 1,
 		.pBindings = &frameBinding
 	};
-	const VkResult result = vkCreateDescriptorSetLayout(this->device.handle(), &createInfo, nullptr,
-		&this->descriptorLayout);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create the Vulkan frame descriptor layout: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateDescriptorSetLayout(this->device.handle(), &createInfo, nullptr, &this->descriptorLayout),
+		"Failed to create the Vulkan frame descriptor layout");
 }
 
 void VulkanFrameUniform::create_descriptors(std::size_t imageCount) {
@@ -152,11 +153,8 @@ void VulkanFrameUniform::create_descriptors(std::size_t imageCount) {
 		.poolSizeCount = 1,
 		.pPoolSizes = &poolSize
 	};
-	VkResult result = vkCreateDescriptorPool(this->device.handle(), &poolInfo, nullptr, &this->descriptorPool);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create the Vulkan frame descriptor pool: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateDescriptorPool(this->device.handle(), &poolInfo, nullptr, &this->descriptorPool),
+		"Failed to create the Vulkan frame descriptor pool");
 
 	const std::vector<VkDescriptorSetLayout> layouts(this->buffers.size(), this->descriptorLayout);
 	this->descriptorSets.resize(this->buffers.size());
@@ -168,11 +166,8 @@ void VulkanFrameUniform::create_descriptors(std::size_t imageCount) {
 		.descriptorSetCount = descriptorCount,
 		.pSetLayouts = layouts.data()
 	};
-	result = vkAllocateDescriptorSets(this->device.handle(), &allocationInfo, this->descriptorSets.data());
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to allocate Vulkan frame descriptors: " + std::to_string(result));
-	}
+	check_vulkan(vkAllocateDescriptorSets(this->device.handle(), &allocationInfo, this->descriptorSets.data()),
+		"Failed to allocate Vulkan frame descriptors");
 
 	for (std::size_t index = 0; index < this->buffers.size(); ++index) {
 		auto& slot = this->buffers[index];
@@ -201,6 +196,7 @@ void VulkanFrameUniform::destroy() noexcept {
 		vkDestroyDescriptorPool(this->device.handle(), this->descriptorPool, nullptr);
 		this->descriptorPool = VK_NULL_HANDLE;
 	}
+
 	this->descriptorSets.clear();
 	this->buffers.clear();
 

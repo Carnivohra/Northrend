@@ -34,6 +34,7 @@ public:
 
 private:
 	void load(const std::shared_ptr<AssetState>& state) noexcept;
+
 	struct Entry final {
 		std::weak_ptr<AssetState> state;
 		std::shared_ptr<Work> work;

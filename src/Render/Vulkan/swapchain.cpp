@@ -1,5 +1,6 @@
 #include "Render/Vulkan/swapchain.hpp"
 
+#include "Render/Vulkan/result.hpp"
 #include "Backend/Window/window.hpp"
 #include "Render/Vulkan/commands.hpp"
 #include "Render/Vulkan/Depth/pyramid.hpp"
@@ -89,7 +90,7 @@ void VulkanSwapchain::render(const RenderFrame& renderFrame) {
 
 	ImageSync& sync = this->imageSync[imageIndex];
 	this->await_submission(sync.submission, sync.fence);
-	this->visibility->collect(imageIndex, renderFrame);
+	this->visibility->collect(this->completedSerial, renderFrame);
 
 #ifdef NORTHREND_GPU_PROFILING
 	if (const auto summary = this->commands->gpu_time(imageIndex)) {
@@ -137,18 +138,11 @@ void VulkanSwapchain::render(const RenderFrame& renderFrame) {
 			.signalSemaphoreCount = 1,
 			.pSignalSemaphores = &transferSignal
 		};
-		result = vkQueueSubmit(this->device.transfer_queue(), 1, &transferInfo, VK_NULL_HANDLE);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to submit Vulkan transfers: " + std::to_string(result));
-		}
+		check_vulkan(vkQueueSubmit(this->device.transfer_queue(), 1, &transferInfo, VK_NULL_HANDLE),
+			"Failed to submit Vulkan transfers");
 	}
 
-	result = vkResetFences(this->device.handle(), 1, &frameFence);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to reset the Vulkan frame fence: " + std::to_string(result));
-	}
+	check_vulkan(vkResetFences(this->device.handle(), 1, &frameFence), "Failed to reset the Vulkan frame fence");
 
 	const std::array<VkSemaphore, 2> waitSemaphores {frame.image_available(), frame.transfer_finished()};
 	const std::array<VkPipelineStageFlags, 2> waitStages {
@@ -170,11 +164,8 @@ void VulkanSwapchain::render(const RenderFrame& renderFrame) {
 		.pSignalSemaphores = signalSemaphores
 	};
 
-	result = vkQueueSubmit(this->device.graphics_queue(), 1, &submitInfo, frameFence);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to submit the Vulkan frame: " + std::to_string(result));
-	}
+	check_vulkan(vkQueueSubmit(this->device.graphics_queue(), 1, &submitInfo, frameFence),
+		"Failed to submit the Vulkan frame");
 
 	this->frameSerials[this->currentFrame] = ++this->submittedSerial;
 	sync.fence = frameFence;
@@ -205,9 +196,7 @@ void VulkanSwapchain::render(const RenderFrame& renderFrame) {
 		return;
 	}
 
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to present the Vulkan frame: " + std::to_string(result));
-	}
+	check_vulkan(result, "Failed to present the Vulkan frame");
 }
 
 void VulkanSwapchain::store_texture(const TextureHandle handle, const TextureBlendData& data) {
@@ -237,12 +226,8 @@ void VulkanSwapchain::await_submission(const std::uint64_t serial, const VkFence
 		return;
 	}
 
-	const VkResult result = vkWaitForFences(this->device.handle(), 1, &fence, VK_TRUE,
-		std::numeric_limits<std::uint64_t>::max());
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to wait for a Vulkan submission: " + std::to_string(result));
-	}
+	check_vulkan(vkWaitForFences(this->device.handle(), 1, &fence, VK_TRUE, std::numeric_limits<std::uint64_t>::max()),
+		"Failed to wait for a Vulkan submission");
 
 	this->completedSerial = serial;
 }
@@ -264,14 +249,12 @@ void VulkanSwapchain::create_swapchain_resources() {
 	}
 
 	VkSurfaceCapabilitiesKHR capabilities;
-	VkResult result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(this->device.physical(), this->surface, &capabilities);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to query Vulkan surface capabilities: " + std::to_string(result));
-	}
+	check_vulkan(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(this->device.physical(), this->surface, &capabilities),
+		"Failed to query Vulkan surface capabilities");
 
 	std::uint32_t formatCount = 0;
-	result = vkGetPhysicalDeviceSurfaceFormatsKHR(this->device.physical(), this->surface, &formatCount, nullptr);
+	VkResult result = vkGetPhysicalDeviceSurfaceFormatsKHR(this->device.physical(), this->surface, &formatCount,
+		nullptr);
 
 	if (result != VK_SUCCESS || formatCount == 0) {
 		throw std::runtime_error("The Vulkan surface does not provide a usable "
@@ -279,11 +262,9 @@ void VulkanSwapchain::create_swapchain_resources() {
 	}
 
 	std::vector<VkSurfaceFormatKHR> formats(formatCount);
-	result = vkGetPhysicalDeviceSurfaceFormatsKHR(this->device.physical(), this->surface, &formatCount, formats.data());
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to query Vulkan surface formats: " + std::to_string(result));
-	}
+	check_vulkan(vkGetPhysicalDeviceSurfaceFormatsKHR(this->device.physical(), this->surface, &formatCount,
+					 formats.data()),
+		"Failed to query Vulkan surface formats");
 
 	std::uint32_t presentModeCount = 0;
 	result = vkGetPhysicalDeviceSurfacePresentModesKHR(this->device.physical(), this->surface, &presentModeCount,
@@ -294,12 +275,9 @@ void VulkanSwapchain::create_swapchain_resources() {
 	}
 
 	std::vector<VkPresentModeKHR> presentModes(presentModeCount);
-	result = vkGetPhysicalDeviceSurfacePresentModesKHR(this->device.physical(), this->surface, &presentModeCount,
-		presentModes.data());
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to query Vulkan present modes: " + std::to_string(result));
-	}
+	check_vulkan(vkGetPhysicalDeviceSurfacePresentModesKHR(this->device.physical(), this->surface, &presentModeCount,
+					 presentModes.data()),
+		"Failed to query Vulkan present modes");
 
 	const VkSurfaceFormatKHR surfaceFormat = choose_surface_format(formats);
 	const VkPresentModeKHR presentMode = choose_present_mode(presentModes);
@@ -314,7 +292,7 @@ void VulkanSwapchain::create_swapchain_resources() {
 		" present_mode=", static_cast<int>(presentMode));
 #endif
 
-	std::uint32_t imageCount = std::max(capabilities.minImageCount, 3U);
+	std::uint32_t imageCount = std::max(capabilities.minImageCount, static_cast<std::uint32_t>(FramesInFlight + 1));
 
 	if (capabilities.maxImageCount > 0) {
 		imageCount = std::min(imageCount, capabilities.maxImageCount);
@@ -343,11 +321,8 @@ void VulkanSwapchain::create_swapchain_resources() {
 		.oldSwapchain = VK_NULL_HANDLE
 	};
 
-	result = vkCreateSwapchainKHR(this->device.handle(), &createInfo, nullptr, &this->swapchain);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create the Vulkan swapchain: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateSwapchainKHR(this->device.handle(), &createInfo, nullptr, &this->swapchain),
+		"Failed to create the Vulkan swapchain");
 
 	result = vkGetSwapchainImagesKHR(this->device.handle(), this->swapchain, &imageCount, nullptr);
 
@@ -356,11 +331,8 @@ void VulkanSwapchain::create_swapchain_resources() {
 	}
 
 	this->images.resize(imageCount);
-	result = vkGetSwapchainImagesKHR(this->device.handle(), this->swapchain, &imageCount, this->images.data());
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to get Vulkan swapchain images: " + std::to_string(result));
-	}
+	check_vulkan(vkGetSwapchainImagesKHR(this->device.handle(), this->swapchain, &imageCount, this->images.data()),
+		"Failed to get Vulkan swapchain images");
 
 	this->imageSync.resize(this->images.size());
 	const VkSemaphoreCreateInfo
@@ -368,11 +340,8 @@ void VulkanSwapchain::create_swapchain_resources() {
 
 	for (ImageSync& sync : this->imageSync) {
 		VkSemaphore semaphore = VK_NULL_HANDLE;
-		result = vkCreateSemaphore(this->device.handle(), &semaphoreInfo, nullptr, &semaphore);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to create a Vulkan presentation semaphore: " + std::to_string(result));
-		}
+		check_vulkan(vkCreateSemaphore(this->device.handle(), &semaphoreInfo, nullptr, &semaphore),
+			"Failed to create a Vulkan presentation semaphore");
 
 		sync.presentReady = semaphore;
 	}

@@ -43,6 +43,7 @@ Frustum::PlaneMask Frustum::intersecting_planes(const Vector3& minimum, const Ve
 	}
 
 	mask &= AllPlanes;
+
 	for (PlaneMask remaining = mask; remaining != 0; remaining &= remaining - 1) {
 		const auto index = std::countr_zero(remaining);
 		const auto& plane = this->planes[index];

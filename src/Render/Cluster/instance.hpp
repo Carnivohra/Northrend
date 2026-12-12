@@ -10,6 +10,7 @@ namespace Northrend {
 struct RenderClusterInstance final {
 	Vector3 minimum;
 	Vector3 maximum;
+	std::uint64_t entity;
 	std::uint32_t firstReference;
 	std::uint32_t referenceCount;
 };

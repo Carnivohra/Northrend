@@ -31,10 +31,16 @@ public:
 	[[nodiscard]] std::size_t page_count() const noexcept;
 	[[nodiscard]] std::uint64_t revision() const noexcept;
 
+	[[nodiscard]] std::uint64_t revision(MeshHandle handle) const noexcept {
+		const auto id = handle.id();
+		return id != 0 && id <= handleRevisions.size() ? handleRevisions[id - 1] : 0;
+	}
+
 private:
 	VulkanMeshArena arena;
 	std::vector<std::unique_ptr<VulkanMesh>> meshes;
 	std::vector<std::pair<std::uint64_t, std::unique_ptr<VulkanMesh>>> retired;
+	std::vector<std::uint64_t> handleRevisions;
 	std::uint64_t currentRevision = 0;
 };
 

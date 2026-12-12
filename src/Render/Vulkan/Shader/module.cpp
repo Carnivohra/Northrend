@@ -1,8 +1,9 @@
 #include "Render/Vulkan/Shader/module.hpp"
 
+#include "Render/Vulkan/result.hpp"
+
 #include <cstdint>
 #include <stdexcept>
-#include <string>
 
 namespace Northrend {
 
@@ -18,11 +19,8 @@ VulkanShaderModule::VulkanShaderModule(VkDevice device, std::span<const unsigned
 		.codeSize = code.size(),
 		.pCode = reinterpret_cast<const std::uint32_t*>(code.data())
 	};
-	const VkResult result = vkCreateShaderModule(device, &createInfo, nullptr, &this->module);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create a Vulkan shader module: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateShaderModule(device, &createInfo, nullptr, &this->module),
+		"Failed to create a Vulkan shader module");
 }
 
 VulkanShaderModule::~VulkanShaderModule() {
@@ -50,10 +48,8 @@ VkPipeline create_compute_pipeline(VkDevice device, VkPipelineLayout layout, std
 		.basePipelineIndex = -1
 	};
 	VkPipeline pipeline = VK_NULL_HANDLE;
-	const VkResult result = vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &createInfo, nullptr, &pipeline);
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create a Vulkan compute pipeline: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &createInfo, nullptr, &pipeline),
+		"Failed to create a Vulkan compute pipeline");
 	return pipeline;
 }
 

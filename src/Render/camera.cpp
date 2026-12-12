@@ -11,15 +11,18 @@
 
 namespace Northrend {
 
-Matrix4 Camera::view() const noexcept {
-	glm::quat orientation(this->orientation.w, this->orientation.x, this->orientation.y, this->orientation.z);
-	const float magnitude = glm::dot(orientation, orientation);
+namespace {
 
-	if (magnitude > 0.0F) {
-		orientation *= glm::inversesqrt(magnitude);
-	} else {
-		orientation = glm::quat(1.0F, 0.0F, 0.0F, 0.0F);
-	}
+glm::quat normalized_orientation(const Quaternion& rotation) noexcept {
+	const glm::quat orientation(rotation.w, rotation.x, rotation.y, rotation.z);
+	const float magnitude = glm::dot(orientation, orientation);
+	return magnitude > 0.0F ? orientation * glm::inversesqrt(magnitude) : glm::quat(1.0F, 0.0F, 0.0F, 0.0F);
+}
+
+}
+
+Matrix4 Camera::view() const noexcept {
+	const auto orientation = normalized_orientation(this->orientation);
 
 	const glm::vec3 position(this->position.x, this->position.y, this->position.z);
 	glm::mat4 axes(1.0F);
@@ -70,8 +73,10 @@ void Camera::look_to(const Vector3 direction, const Vector3 up) {
 	const glm::vec3 forwardDirection(direction.x, direction.y, direction.z);
 	const glm::vec3 upward(up.x, up.y, up.z);
 
+	const auto perpendicular = glm::cross(forwardDirection, upward);
+
 	if (glm::dot(forwardDirection, forwardDirection) <= 0.0F || glm::dot(upward, upward) <= 0.0F ||
-		glm::dot(glm::cross(forwardDirection, upward), glm::cross(forwardDirection, upward)) <= 0.0F) {
+		glm::dot(perpendicular, perpendicular) <= 0.0F) {
 		throw std::invalid_argument("Camera direction and up vector must define a valid orientation");
 	}
 
@@ -88,14 +93,7 @@ void Camera::look_to(const Vector3 direction, const Vector3 up) {
 }
 
 Vector3 Camera::rotate(const Vector3 direction) const noexcept {
-	glm::quat orientation(this->orientation.w, this->orientation.x, this->orientation.y, this->orientation.z);
-	const float magnitude = glm::dot(orientation, orientation);
-
-	if (magnitude > 0.0F) {
-		orientation *= glm::inversesqrt(magnitude);
-	} else {
-		orientation = glm::quat(1.0F, 0.0F, 0.0F, 0.0F);
-	}
+	const auto orientation = normalized_orientation(this->orientation);
 
 	const glm::vec3 rotated = orientation * glm::vec3(direction.x, direction.y, direction.z);
 	return Vector3 {.x = rotated.x, .y = rotated.y, .z = rotated.z};

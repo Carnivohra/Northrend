@@ -1,10 +1,8 @@
 #pragma once
 
-#include "Asset/Format/BLP/blp.hpp"
 #include "Asset/id.hpp"
 #include "Presentation/Texture/entry.hpp"
 #include "Render/Texture/allocator.hpp"
-#include "Render/Texture/format.hpp"
 
 #include <cstddef>
 #include <functional>
@@ -39,19 +37,21 @@ public:
 	[[nodiscard]] bool ready(const AssetId& asset) const;
 
 private:
-	[[nodiscard]] static TextureFormat texture_format(Blp::Format format) noexcept;
 	void remove_pending(const PresentationTextureEntry& entry) noexcept;
 
 	static constexpr std::size_t UploadsPerFrame = 4;
 
 	AssetSystem& assets;
 	TextureHandleAllocator handles;
+
 	struct PathHash {
 		using is_transparent = void;
+
 		std::size_t operator()(const std::string_view path) const noexcept {
 			return std::hash<std::string_view> {}(path);
 		}
 	};
+
 	std::unordered_map<std::string, std::unique_ptr<PresentationTextureEntry>, PathHash, std::equal_to<>> entries;
 	std::vector<PresentationTextureEntry*> pending;
 };

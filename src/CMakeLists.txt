@@ -7,23 +7,11 @@ if(NORTHREND_BENCHMARK)
       NORTHREND_BENCHMARK)
 endif()
 
-if(NORTHREND_BENCHMARK_DISABLE_WMO)
-  target_compile_definitions(Northrend
-    PRIVATE
-      NORTHREND_BENCHMARK_DISABLE_WMO)
-endif()
-
-if(NORTHREND_BENCHMARK_DISABLE_HZB)
-  target_compile_definitions(Northrend
-    PRIVATE
-      NORTHREND_BENCHMARK_DISABLE_HZB)
-endif()
-
-if(NORTHREND_BENCHMARK_DISABLE_OCCLUSION)
-  target_compile_definitions(Northrend
-    PRIVATE
-      NORTHREND_BENCHMARK_DISABLE_OCCLUSION)
-endif()
+foreach(pass IN ITEMS WMO HZB OCCLUSION)
+  if(NORTHREND_BENCHMARK_DISABLE_${pass})
+    target_compile_definitions(Northrend PRIVATE NORTHREND_BENCHMARK_DISABLE_${pass})
+  endif()
+endforeach()
 
 target_sources(Northrend
   PRIVATE
@@ -95,6 +83,7 @@ target_sources(Northrend
     World/Map/loader.cpp
     World/Map/map.cpp
     World/Map/Object/asset.cpp
+    World/Map/Object/impostor.cpp
     World/Map/Object/geometry.cpp
     World/Map/Object/handle.cpp
     World/Map/Object/loader.cpp
@@ -191,6 +180,7 @@ target_sources(Northrend
       Render/Cluster/bounds.hpp
       Render/Cluster/instance.hpp
       Render/Cluster/member.hpp
+      Render/Cluster/occlusion.hpp
       Render/frame.hpp
       Render/frustum.hpp
       Render/instance.hpp
@@ -229,6 +219,7 @@ target_sources(Northrend
       World/Map/loader.hpp
       World/Map/map.hpp
       World/Map/Object/asset.hpp
+      World/Map/Object/impostor.hpp
       World/Map/Object/geometry.hpp
       World/Map/Object/handle.hpp
       World/Map/Object/loader.hpp

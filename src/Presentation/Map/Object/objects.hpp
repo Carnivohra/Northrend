@@ -56,6 +56,7 @@ private:
 	ResidentMapObjects residents;
 	std::array<PresentationMapObjectTile, TileGrid::TileCount> tiles {};
 	std::unordered_map<const MapObjectAsset*, std::unique_ptr<PresentationMapObjectResource>> resources;
+	std::uint64_t occlusionVersion = 0;
 	std::uint64_t cameraRevision = 0;
 	std::size_t visibleInstances = 0;
 	std::size_t visibleSections = 0;

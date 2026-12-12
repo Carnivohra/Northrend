@@ -1,11 +1,11 @@
 #include "Render/Vulkan/buffer.hpp"
 
+#include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/device.hpp"
 
 #include <array>
 #include <cstring>
 #include <stdexcept>
-#include <string>
 
 namespace Northrend {
 
@@ -27,11 +27,8 @@ VulkanBuffer::VulkanBuffer(VulkanDevice& device, VkDeviceSize size, VkBufferUsag
 		.queueFamilyIndexCount = shared ? static_cast<std::uint32_t>(queueFamilies.size()) : 0,
 		.pQueueFamilyIndices = shared ? queueFamilies.data() : nullptr
 	};
-	VkResult result = vkCreateBuffer(this->device.handle(), &bufferInfo, nullptr, &this->buffer);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create Vulkan buffer: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateBuffer(this->device.handle(), &bufferInfo, nullptr, &this->buffer),
+		"Failed to create Vulkan buffer");
 
 	try {
 		VkMemoryRequirements requirements;
@@ -48,22 +45,17 @@ VulkanBuffer::VulkanBuffer(VulkanDevice& device, VkDeviceSize size, VkBufferUsag
 			.allocationSize = requirements.size,
 			.memoryTypeIndex = mappedType.value_or(defaultType)
 		};
-		result = vkAllocateMemory(this->device.handle(), &allocationInfo, nullptr, &this->memory);
+		VkResult result = vkAllocateMemory(this->device.handle(), &allocationInfo, nullptr, &this->memory);
 
 		if (result == VK_ERROR_OUT_OF_DEVICE_MEMORY && allocationInfo.memoryTypeIndex != defaultType) {
 			allocationInfo.memoryTypeIndex = defaultType;
 			result = vkAllocateMemory(this->device.handle(), &allocationInfo, nullptr, &this->memory);
 		}
 
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to allocate Vulkan buffer memory: " + std::to_string(result));
-		}
+		check_vulkan(result, "Failed to allocate Vulkan buffer memory");
 
-		result = vkBindBufferMemory(this->device.handle(), this->buffer, this->memory, 0);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to bind Vulkan buffer memory: " + std::to_string(result));
-		}
+		check_vulkan(vkBindBufferMemory(this->device.handle(), this->buffer, this->memory, 0),
+			"Failed to bind Vulkan buffer memory");
 
 		if (mappedType == allocationInfo.memoryTypeIndex) {
 			void* address = nullptr;
@@ -95,11 +87,8 @@ void* VulkanBuffer::map() {
 		return this->mapped;
 	}
 
-	const VkResult result = vkMapMemory(this->device.handle(), this->memory, 0, this->byteSize, 0, &this->mapped);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to map Vulkan buffer memory: " + std::to_string(result));
-	}
+	check_vulkan(vkMapMemory(this->device.handle(), this->memory, 0, this->byteSize, 0, &this->mapped),
+		"Failed to map Vulkan buffer memory");
 
 	return this->mapped;
 }

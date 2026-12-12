@@ -1,9 +1,8 @@
 #include "Render/Vulkan/Platform/Surface/creation.hpp"
 
-#include <android/native_window.h>
+#include "Render/Vulkan/result.hpp"
 
-#include <stdexcept>
-#include <string>
+#include <android/native_window.h>
 
 namespace Northrend::VulkanPlatform {
 
@@ -16,11 +15,8 @@ VkSurfaceKHR create_surface(VkInstance instance, const NativeWindowHandle& handl
 	};
 
 	VkSurfaceKHR surface = VK_NULL_HANDLE;
-	const VkResult result = vkCreateAndroidSurfaceKHR(instance, &createInfo, nullptr, &surface);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create Vulkan Android surface: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateAndroidSurfaceKHR(instance, &createInfo, nullptr, &surface),
+		"Failed to create Vulkan Android surface");
 
 	return surface;
 }

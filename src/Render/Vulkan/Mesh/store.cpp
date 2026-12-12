@@ -28,6 +28,7 @@ void VulkanMeshStore::store(const MeshHandle handle, const MeshData& data) {
 	const std::size_t index = static_cast<std::size_t>(rawIndex);
 
 	if (this->meshes.size() <= index) {
+		handleRevisions.resize(index + 1);
 		this->meshes.resize(index + 1);
 	}
 
@@ -36,7 +37,7 @@ void VulkanMeshStore::store(const MeshHandle handle, const MeshData& data) {
 	}
 
 	this->meshes[index] = std::make_unique<VulkanMesh>(this->arena, data);
-	++this->currentRevision;
+	handleRevisions[index] = ++this->currentRevision;
 }
 
 void VulkanMeshStore::erase(const MeshHandle handle, const std::uint64_t retirementSerial) {
@@ -51,7 +52,7 @@ void VulkanMeshStore::erase(const MeshHandle handle, const std::uint64_t retirem
 	}
 
 	this->retired.emplace_back(retirementSerial, std::move(this->meshes[static_cast<std::size_t>(index)]));
-	++this->currentRevision;
+	handleRevisions[index] = ++this->currentRevision;
 }
 
 void VulkanMeshStore::collect(const std::uint64_t completedSerial) noexcept {
@@ -81,7 +82,7 @@ std::size_t VulkanMeshStore::page_count() const noexcept {
 }
 
 std::uint64_t VulkanMeshStore::revision() const noexcept {
-	return this->currentRevision + this->arena.revision();
+	return this->currentRevision + this->arena.page_count();
 }
 
 }

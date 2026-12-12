@@ -6,7 +6,6 @@
 #include <volk.h>
 
 #include <cstddef>
-#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
@@ -26,10 +25,12 @@ public:
 	VulkanMeshArena& operator=(const VulkanMeshArena&) = delete;
 
 	[[nodiscard]] VulkanMeshAllocation allocate(VkDeviceSize size);
+
 	struct SharedAllocation {
 		VulkanMeshAllocation vertices;
 		VkDeviceSize indexOffset;
 	};
+
 	[[nodiscard]] std::optional<SharedAllocation> allocate_with_shared_indices(VkDeviceSize vertexSize,
 		VkDeviceSize indexSize, std::span<const VulkanTransferSegment> indices);
 	void release(const VulkanMeshAllocation& allocation) noexcept;
@@ -38,7 +39,6 @@ public:
 
 	[[nodiscard]] VkBuffer buffer(std::size_t page) const noexcept;
 	[[nodiscard]] std::size_t page_count() const noexcept;
-	[[nodiscard]] std::uint64_t revision() const noexcept;
 
 private:
 	static constexpr VkDeviceSize Alignment = 32;
@@ -50,7 +50,6 @@ private:
 	VulkanDevice& device;
 	std::vector<std::unique_ptr<VulkanMeshPage>> pages;
 	std::vector<std::byte> sharedIndexBytes;
-	std::uint64_t currentRevision = 0;
 };
 
 }

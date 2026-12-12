@@ -61,7 +61,6 @@ void PresentationTerrain::load(const std::size_t x, const std::size_t y, const M
 		return;
 	}
 
-	const auto vertices = geometry.vertices();
 	std::vector<TextureHandle> materialTextures;
 	materialTextures.reserve(material.texture_count());
 
@@ -85,11 +84,13 @@ void PresentationTerrain::load(const std::size_t x, const std::size_t y, const M
 		for (std::size_t chunkX = 0; chunkX < Adt::Size; ++chunkX) {
 			const std::size_t chunk = chunkY * Adt::Size + chunkX;
 			const std::size_t layerCount = std::max(material.layer_count(chunkX, chunkY), std::size_t {1});
-			const std::uint32_t alphaLayer = payload.alpha_layer(chunkX, chunkY);
+			const auto region = payload.alpha_region(chunkX, chunkY);
 
 			TextureBlendData::Cell& blendCell = blendCells[chunk];
 			const auto& chunkTextures = geometry.chunk_textures(chunk);
-			blendCell.alphaLayer = alphaLayer;
+			blendCell.alphaLayer = region.layer;
+			blendCell.alphaChannel = region.channel;
+			blendCell.weightedAlpha = payload.weighted_alpha();
 			blendCell.layerCount = static_cast<std::uint32_t>(layerCount);
 
 			for (std::size_t layer = 0; layer < chunkTextures.size(); ++layer) {
@@ -102,27 +103,20 @@ void PresentationTerrain::load(const std::size_t x, const std::size_t y, const M
 		}
 	}
 
-	Vector3 minimum = geometry.bounds(0).minimum;
-	Vector3 maximum = geometry.bounds(0).maximum;
-	std::array<Vector3, TerrainGeometry::ClusterCount> clusterMinimums;
-	std::array<Vector3, TerrainGeometry::ClusterCount> clusterMaximums;
-	for (std::size_t cluster = 0; cluster < TerrainGeometry::ClusterCount; ++cluster) {
-		const auto& bounds = geometry.bounds(cluster);
-		clusterMinimums[cluster] = bounds.minimum;
-		clusterMaximums[cluster] = bounds.maximum;
-		minimum.x = std::min(minimum.x, bounds.minimum.x);
-		minimum.y = std::min(minimum.y, bounds.minimum.y);
-		minimum.z = std::min(minimum.z, bounds.minimum.z);
-		maximum.x = std::max(maximum.x, bounds.maximum.x);
-		maximum.y = std::max(maximum.y, bounds.maximum.y);
-		maximum.z = std::max(maximum.z, bounds.maximum.z);
+	auto tileBounds = geometry.bounds(0);
+	auto& clusterBounds = this->clusterBounds[tileIndex];
+
+	for (std::size_t cluster = 0; cluster < clusterBounds.size(); ++cluster) {
+		clusterBounds[cluster] = geometry.bounds(cluster);
+		const auto& [lo, hi] = clusterBounds[cluster];
+		tileBounds.expand(lo, hi);
 	}
 
 	std::array<MeshLevel, TerrainGeometry::ClusterCount * TerrainGeometry::LevelCount> levels;
 
 	for (std::size_t cluster = 0; cluster < TerrainGeometry::ClusterCount; ++cluster) {
 		for (std::size_t level = 0; level < TerrainGeometry::LevelCount; ++level) {
-			const std::span<const std::uint16_t> indices = geometry.indices(cluster, level);
+			const auto indices = geometry.indices(cluster, level);
 			levels[cluster * TerrainGeometry::LevelCount + level] =
 				MeshLevel {.indices = std::as_bytes(indices), .indexCount = static_cast<std::uint32_t>(indices.size())};
 		}
@@ -137,7 +131,7 @@ void PresentationTerrain::load(const std::size_t x, const std::size_t y, const M
 	const TextureData alphaData(TextureFormat::rgba8Unorm, Adt::AlphaSize, Adt::AlphaSize,
 		static_cast<std::uint32_t>(payload.alpha_layer_count()),
 		std::span<const std::span<const std::byte>>(alphaMips.data(), payload.alpha_mip_count()));
-	const MeshData data(std::as_bytes(std::span<const MeshVertex>(vertices)), levels, TerrainGeometry::LevelCount,
+	const MeshData data(std::as_bytes(geometry.vertices()), levels, TerrainGeometry::LevelCount,
 		MeshIndexType::unsigned16, geometry.regular_topology());
 	MaterialHandle renderMaterial;
 	MeshHandle mesh;
@@ -161,7 +155,19 @@ void PresentationTerrain::load(const std::size_t x, const std::size_t y, const M
 		entity = scene.registry().create();
 		scene.registry().emplace<RenderSections>(entity,
 			RenderSections {.mesh = mesh, .material = renderMaterial, .visibility = 0});
+
+		for (std::size_t c = 0; c < TerrainGeometry::ClusterCount; ++c) {
+			this->clusters[tileIndex][c] = scene.add_cluster(geometry.bounds(c));
+		}
 	} catch (...) {
+		for (auto& cluster : this->clusters[tileIndex]) {
+			if (cluster) {
+				scene.registry().destroy(cluster);
+			}
+
+			cluster = {};
+		}
+
 		if (entity) {
 			scene.registry().destroy(entity);
 		}
@@ -199,15 +205,12 @@ void PresentationTerrain::load(const std::size_t x, const std::size_t y, const M
 	this->blendedTextures[tileIndex] = blendedTexture;
 	this->blendedReady[tileIndex] = false;
 	this->entities[tileIndex] = entity;
-	this->minimums[tileIndex] = minimum;
-	this->maximums[tileIndex] = maximum;
-	this->clusterMinimums[tileIndex] = clusterMinimums;
-	this->clusterMaximums[tileIndex] = clusterMaximums;
-	this->selectedLevels[tileIndex].fill(0);
 	this->visibility[tileIndex] = 0;
-	tiles.add(tileIndex, minimum, maximum);
+	selectedLevels[tileIndex] = {};
+	selectedShading[tileIndex] = {};
+	tiles.add(tileIndex, tileBounds.minimum, tileBounds.maximum);
 	this->activate(tileIndex);
-	this->levelsDirty = true;
+	this->visibilityDirty = true;
 }
 
 void PresentationTerrain::unload(const std::size_t x, const std::size_t y, MeshHandleAllocator& meshAllocator,
@@ -227,13 +230,14 @@ void PresentationTerrain::clear(MeshHandleAllocator& meshAllocator, MaterialHand
 			scene, tiles);
 	}
 
-	this->levelsDirty = true;
+	this->visibilityDirty = true;
 }
 
 void PresentationTerrain::update(const Camera& camera, const int width, const int height, Renderer& renderer,
 	RenderScene& scene, const MapVisibility& tiles) {
 	if (width <= 0 || height <= 0 ||
-		(!this->levelsDirty && camera.revision == this->cameraRevision && width == this->viewportWidth &&
+		(!this->visibilityDirty && this->occlusionVersion == scene.occlusion.version() &&
+			camera.revision == this->cameraRevision && width == this->viewportWidth &&
 			height == this->viewportHeight)) {
 		return;
 	}
@@ -244,12 +248,11 @@ void PresentationTerrain::update(const Camera& camera, const int width, const in
 #endif
 
 	const Frustum& frustum = tiles.frustum();
-	const float tangent = std::tan(camera.verticalFieldOfView * 0.5F);
-	const float projection = tangent > 0.0F ? 0.5F * static_cast<float>(height) / tangent :
-											  std::numeric_limits<float>::infinity();
-	const float nearPlane = std::max(camera.nearPlane, 0.001F);
+	const auto forward = camera.forward();
+	const float focalLength = 0.5F * height / std::tan(camera.verticalFieldOfView * 0.5F);
 	bool blendsPending = false;
 #ifdef NORTHREND_GPU_PROFILING
+	std::size_t hiddenClusters = 0;
 	std::size_t visibleTiles = 0;
 	std::size_t visibleClusters = 0;
 	std::size_t pendingBlends = 0;
@@ -270,6 +273,8 @@ void PresentationTerrain::update(const Camera& camera, const int width, const in
 			}
 		}
 
+		auto levels = selectedLevels[tile];
+		auto shading = selectedShading[tile];
 		std::uint16_t visibility = 0;
 		const auto planes = tiles.planes(tile);
 
@@ -278,43 +283,54 @@ void PresentationTerrain::update(const Camera& camera, const int width, const in
 			visibility = std::numeric_limits<std::uint16_t>::max();
 		} else if (planes != Frustum::Outside) {
 			for (std::size_t cluster = 0; cluster < TerrainGeometry::ClusterCount; ++cluster) {
-				if (frustum.intersects(this->clusterMinimums[tile][cluster], this->clusterMaximums[tile][cluster],
-						planes)) {
+				const auto& [lo, hi] = this->clusterBounds[tile][cluster];
+
+				if (frustum.intersects(lo, hi, planes)) {
 					visibility |= static_cast<std::uint16_t>(1U << cluster);
 				}
 			}
 		}
 
-		auto levels = this->selectedLevels[tile];
-		if (visibility != 0) {
-			// Keep the original tile-sized LOD reference while measuring distance to each visible cluster.
-			const auto& low = this->minimums[tile];
-			const auto& high = this->maximums[tile];
-			const Vector3 extent {high.x - low.x, high.y - low.y, high.z - low.z};
-			const float scale = (extent.x * extent.x + extent.y * extent.y + extent.z * extent.z) * projection *
-				projection;
-			for (auto mask = visibility; mask != 0; mask &= mask - 1) {
-				const auto cluster = std::countr_zero(mask);
-				const auto& low = this->clusterMinimums[tile][cluster];
-				const auto& high = this->clusterMaximums[tile][cluster];
-				const auto& eye = camera.position;
-				const float dx = eye.x - std::clamp(eye.x, low.x, high.x);
-				const float dy = eye.y - std::clamp(eye.y, low.y, high.y);
-				const float dz = eye.z - std::clamp(eye.z, low.z, high.z);
-				const float distanceSquared = std::max(dx * dx + dy * dy + dz * dz, nearPlane * nearPlane);
-				const auto prior = (this->visibility[tile] & (1U << cluster)) ? levels[cluster] : UnsetLevel;
-				levels[cluster] = select_level(scale / distanceSquared, prior);
+		for (auto mask = visibility; mask; mask &= mask - 1) {
+			const auto c = std::countr_zero(mask);
+
+			if (scene.occlusion.contains(this->clusters[tile][c].id())) {
+				visibility &= ~(1U << c);
+#ifdef NORTHREND_GPU_PROFILING
+				++hiddenClusters;
+#endif
+				continue;
+			}
+
+			const float depth = this->clusterBounds[tile][c].nearest_depth(camera.position, forward);
+			// View-space depth is a lower bound for distance to every fragment in this box.
+			shading[c] = depth >= 4201.0F ? TerrainShading::horizon :
+				depth >= 1051.0F		  ? TerrainShading::baked :
+											TerrainShading::layered;
+			const auto previous = levels[c];
+			levels[c] = 0;
+
+			for (std::size_t lod = 1; lod < TerrainGeometry::LevelCount; ++lod) {
+				const float pixels = previous >= lod ? 0.8F : 0.65F;
+
+				if (TerrainGeometry::HeightErrors[lod - 1] * focalLength < depth * pixels) {
+					levels[c] = static_cast<std::uint8_t>(lod);
+				}
 			}
 		}
+
 #ifdef NORTHREND_GPU_PROFILING
 		visibleTiles += visibility != 0;
 		visibleClusters += std::popcount(visibility);
 #endif
-		if (visibility != this->visibility[tile] || levels != this->selectedLevels[tile]) {
+
+		if (visibility != this->visibility[tile] || levels != selectedLevels[tile] ||
+			shading != selectedShading[tile]) {
 			const bool modified = scene.registry().modify<RenderSections>(this->entities[tile],
-				[visibility, &levels](RenderSections& sections) {
+				[&](RenderSections& sections) {
 					sections.visibility = visibility;
 					sections.levels = levels;
+					sections.shading = shading;
 				});
 
 			if (!modified) {
@@ -323,13 +339,15 @@ void PresentationTerrain::update(const Camera& camera, const int width, const in
 		}
 
 		this->visibility[tile] = visibility;
-		this->selectedLevels[tile] = levels;
+		selectedLevels[tile] = levels;
+		selectedShading[tile] = shading;
 	}
 
+	this->occlusionVersion = scene.occlusion.version();
 	this->cameraRevision = camera.revision;
 	this->viewportWidth = width;
 	this->viewportHeight = height;
-	this->levelsDirty = blendsPending;
+	this->visibilityDirty = blendsPending;
 
 #ifdef NORTHREND_GPU_PROFILING
 	const auto cullingEnd = std::chrono::steady_clock::now();
@@ -343,7 +361,8 @@ void PresentationTerrain::update(const Camera& camera, const int width, const in
 
 	if (terrainInterval.elapsed()) {
 		Log::info("Terrain: active_tiles=", this->activeCount, " visible_tiles=", visibleTiles,
-			" visible_clusters=", visibleClusters, " pending_blends=", pendingBlends);
+			" visible_clusters=", visibleClusters, " pending_blends=", pendingBlends,
+			" occluded_clusters=", hiddenClusters);
 	}
 #endif
 }
@@ -357,6 +376,13 @@ void PresentationTerrain::release(const std::size_t tile, MeshHandleAllocator& m
 	const TextureHandle blendedTexture = this->blendedTextures[tile];
 
 	if (this->entities[tile]) {
+		scene.invalidate_occlusion();
+
+		for (auto cluster : this->clusters[tile]) {
+			scene.registry().destroy(cluster);
+		}
+
+		this->clusters[tile] = {};
 		scene.registry().destroy(this->entities[tile]);
 		tiles.remove(tile);
 	}
@@ -388,7 +414,7 @@ void PresentationTerrain::release(const std::size_t tile, MeshHandleAllocator& m
 	this->blendedReady[tile] = false;
 	this->visibility[tile] = 0;
 	this->deactivate(tile);
-	this->levelsDirty = true;
+	this->visibilityDirty = true;
 }
 
 void PresentationTerrain::activate(const std::size_t tile) noexcept {
@@ -416,31 +442,4 @@ void PresentationTerrain::deactivate(const std::size_t tile) noexcept {
 	this->activePositions[tile] = 0;
 }
 
-std::uint8_t PresentationTerrain::select_level(const float projectedSizeSquared, const std::uint8_t current) noexcept {
-	static constexpr std::array<float, TerrainGeometry::LevelCount - 1> Thresholds {512.0F * 512.0F, 48.0F * 48.0F};
-	static constexpr float CoarserHysteresis = 0.85F * 0.85F;
-	static constexpr float FinerHysteresis = 1.15F * 1.15F;
-
-	if (current >= TerrainGeometry::LevelCount) {
-		std::uint8_t level = 0;
-
-		while (level < Thresholds.size() && projectedSizeSquared < Thresholds[level]) {
-			++level;
-		}
-
-		return level;
-	}
-
-	std::uint8_t level = current;
-
-	while (level < Thresholds.size() && projectedSizeSquared < Thresholds[level] * CoarserHysteresis) {
-		++level;
-	}
-
-	while (level > 0 && projectedSizeSquared > Thresholds[level - 1] * FinerHysteresis) {
-		--level;
-	}
-
-	return level;
-}
 }

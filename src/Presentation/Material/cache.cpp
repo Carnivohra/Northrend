@@ -20,6 +20,7 @@ MaterialHandle PresentationMaterialCache::retain(const MaterialData& data, Mater
 	if (inserted) {
 		try {
 			entry.handle = allocator.allocate();
+
 			if (entry.handle.id() > this->byHandle.max_size()) {
 				throw std::overflow_error("Material handle exceeds the presentation cache capacity");
 			}

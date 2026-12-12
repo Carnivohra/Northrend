@@ -62,11 +62,17 @@ private:
 
 	VkCommandPool pool = VK_NULL_HANDLE;
 	std::vector<VkCommandBuffer> buffers;
+	enum class Pass : std::size_t { terrain, opaque, wmo, blended, count };
+	static constexpr std::size_t PassCount = static_cast<std::size_t>(Pass::count);
+	std::vector<VkCommandBuffer> secondary;
+
 	struct Recording {
+		std::uint64_t world = 0, visible = 0, groups = 0;
 		bool graphics = false;
 		std::optional<bool> dispatch;
 		std::uint64_t clusterRevision = 0;
 	};
+
 	std::vector<Recording> recordings;
 };
 

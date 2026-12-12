@@ -27,12 +27,15 @@ MapObjectHandle MapObjectLoader::reference(const std::string_view asset, const A
 	const std::uint32_t generation) {
 	std::string path(asset);
 	const auto dot = path.find_last_of('.');
+
 	if (dot != std::string::npos) {
 		const auto extension = key(std::string_view(path).substr(dot));
+
 		if (extension == ".mdx" || extension == ".mdl" || extension == ".m2") {
 			path.replace(dot, std::string::npos, ".m2");
 		}
 	}
+
 	AssetId identifier(path);
 	const std::string identifierKey = key(identifier.path());
 	const std::scoped_lock lock(this->referenceMutex);
@@ -130,6 +133,7 @@ void MapObjectLoader::tick() {
 					entry.phase = Phase::groupsLoading;
 					break;
 				}
+
 				entry.work = this->threadPool.submit(entry.priority, [&entry](const std::stop_token stopToken) {
 					if (!stopToken.stop_requested()) {
 						entry.root = std::make_unique<Wmo>(entry.rootRequest.data());
@@ -168,9 +172,13 @@ void MapObjectLoader::tick() {
 					if (!entry.root) {
 						const auto model = entry.rootRequest.data();
 						const auto skin = entry.groupRequests.front().data();
-						entry.result = std::make_shared<MapObjectAsset>(M2(model->bytes(), skin->bytes()));
+						const auto path = entry.state->asset().path();
+						const auto name = key(path.substr(path.find_last_of('/') + 1));
+						entry.result = std::make_shared<MapObjectAsset>(M2(model->bytes(), skin->bytes()), true,
+							name.find("tree") != std::string::npos);
 						return;
 					}
+
 					std::vector<WmoGroup> groups;
 					groups.reserve(entry.groupRequests.size());
 
@@ -193,8 +201,48 @@ void MapObjectLoader::tick() {
 				}
 
 				entry.work->wait();
+
+				if (!entry.root && ObjectImpostor::eligible(*entry.result)) {
+					entry.groupRequests.clear();
+
+					for (const auto& m : entry.result->materials()) {
+						entry.groupRequests.push_back(assets.request(*m.texture1, entry.priority));
+					}
+
+					entry.work.reset();
+					entry.phase = Phase::texturesLoading;
+					break;
+				}
+
 				entry.state->complete(std::move(entry.result));
 				position = this->entries.erase(position);
+				++transitions;
+				continue;
+			case Phase::texturesLoading:
+				if (!std::ranges::all_of(entry.groupRequests, &AssetRequest::ready)) {
+					++position;
+					continue;
+				}
+
+				entry.work = threadPool.submit(entry.priority, [&entry](std::stop_token stop) {
+					entry.result->impostor.emplace(*entry.result, entry.groupRequests, stop);
+				});
+				entry.phase = Phase::impostorBaking;
+				break;
+			case Phase::impostorBaking:
+				if (!entry.work->ready()) {
+					++position;
+					continue;
+				}
+
+				try {
+					entry.work->wait();
+				} catch (const std::exception&) {
+					entry.result->impostor.reset();
+				}
+
+				entry.state->complete(std::move(entry.result));
+				position = entries.erase(position);
 				++transitions;
 				continue;
 			}
@@ -241,6 +289,7 @@ std::string MapObjectLoader::key(const std::string_view asset) {
 
 AssetId MapObjectLoader::group_asset(const AssetId& root, const std::size_t group) {
 	std::string path(root.path());
+
 	if (path.ends_with(".m2")) {
 		path.replace(path.size() - 3, 3, "00.skin");
 		return AssetId(path);

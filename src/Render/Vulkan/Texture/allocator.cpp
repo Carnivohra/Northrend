@@ -1,5 +1,6 @@
 #include "Render/Vulkan/Texture/allocator.hpp"
 
+#include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/device.hpp"
 
 #ifdef NORTHREND_GPU_PROFILING
@@ -9,17 +10,16 @@
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
-#include <string>
 
 namespace Northrend {
 
 VulkanTextureAllocator::VulkanTextureAllocator(VulkanDevice& device) noexcept : device(device) {}
 
-VulkanTextureAllocator::~VulkanTextureAllocator() {
-	for (const std::unique_ptr<Block>& block : this->blocks) {
-		if (block && block->memory != VK_NULL_HANDLE) {
-			vkFreeMemory(this->device.handle(), block->memory, nullptr);
-		}
+VulkanTextureAllocator::~VulkanTextureAllocator() = default;
+
+VulkanTextureAllocator::Block::~Block() {
+	if (this->memory != VK_NULL_HANDLE) {
+		vkFreeMemory(this->device, this->memory, nullptr);
 	}
 }
 
@@ -40,16 +40,17 @@ VulkanTextureAllocation VulkanTextureAllocator::allocate(const VkMemoryRequireme
 				continue;
 			}
 
-			VkDeviceSize offset = 0;
+			const auto offset = block->freeRanges.allocate(requirements.size, requirements.alignment);
 
-			if (!allocate(*block, requirements.size, requirements.alignment, offset)) {
+			if (!offset) {
 				continue;
 			}
 
+			block->used += requirements.size;
 #ifdef NORTHREND_GPU_PROFILING
 			this->usedBytes += requirements.size;
 #endif
-			return VulkanTextureAllocation {.block = index, .offset = offset, .size = requirements.size};
+			return VulkanTextureAllocation {.block = index, .offset = *offset, .size = requirements.size};
 		}
 	}
 
@@ -74,7 +75,6 @@ void VulkanTextureAllocator::release(const VulkanTextureAllocation& allocation) 
 	block->used -= allocation.size;
 
 	if (block->dedicated) {
-		vkFreeMemory(this->device.handle(), block->memory, nullptr);
 #ifdef NORTHREND_GPU_PROFILING
 		this->committedBytes -= block->capacity;
 #endif
@@ -82,13 +82,7 @@ void VulkanTextureAllocator::release(const VulkanTextureAllocation& allocation) 
 		return;
 	}
 
-	try {
-		block->freeRanges.push_back(Range {.offset = allocation.offset, .size = allocation.size});
-		merge(*block);
-	} catch (...) {
-		// Resource destruction must remain noexcept. A failed bookkeeping allocation
-		// leaves this range reserved instead of risking overlapping GPU memory.
-	}
+	block->freeRanges.release(allocation.offset, allocation.size);
 }
 
 VkDeviceMemory VulkanTextureAllocator::memory(const VulkanTextureAllocation& allocation) const noexcept {
@@ -142,70 +136,11 @@ VkDeviceSize VulkanTextureAllocator::aligned(const VkDeviceSize offset, const Vk
 	return offset + padding;
 }
 
-bool VulkanTextureAllocator::allocate(Block& block, const VkDeviceSize size, const VkDeviceSize alignment,
-	VkDeviceSize& offset) {
-	for (std::size_t index = 0; index < block.freeRanges.size(); ++index) {
-		const Range range = block.freeRanges[index];
-		const VkDeviceSize allocationOffset = aligned(range.offset, alignment);
-
-		if (allocationOffset < range.offset || allocationOffset - range.offset > range.size) {
-			continue;
-		}
-
-		const VkDeviceSize prefix = allocationOffset - range.offset;
-
-		if (size > range.size - prefix) {
-			continue;
-		}
-
-		const VkDeviceSize suffixOffset = allocationOffset + size;
-		const VkDeviceSize suffix = range.size - prefix - size;
-
-		if (prefix != 0 && suffix != 0) {
-			block.freeRanges[index].size = prefix;
-			block.freeRanges.insert(block.freeRanges.begin() + static_cast<std::ptrdiff_t>(index + 1),
-				Range {.offset = suffixOffset, .size = suffix});
-		} else if (prefix != 0) {
-			block.freeRanges[index].size = prefix;
-		} else if (suffix != 0) {
-			block.freeRanges[index] = Range {.offset = suffixOffset, .size = suffix};
-		} else {
-			block.freeRanges.erase(block.freeRanges.begin() + static_cast<std::ptrdiff_t>(index));
-		}
-
-		block.used += size;
-		offset = allocationOffset;
-		return true;
-	}
-
-	return false;
-}
-
-void VulkanTextureAllocator::merge(Block& block) noexcept {
-	std::ranges::sort(block.freeRanges, {}, &Range::offset);
-	std::size_t output = 0;
-
-	for (const Range range : block.freeRanges) {
-		if (output != 0) {
-			Range& previous = block.freeRanges[output - 1];
-
-			if (range.offset <= previous.offset + previous.size) {
-				previous.size = std::max(previous.offset + previous.size, range.offset + range.size) - previous.offset;
-				continue;
-			}
-		}
-
-		block.freeRanges[output++] = range;
-	}
-
-	block.freeRanges.resize(output);
-}
-
 VulkanTextureAllocation VulkanTextureAllocator::allocate_block(const std::uint32_t memoryType, const VkDeviceSize size,
 	const VkDeviceSize alignment, const VkImage image, const bool dedicated) {
 	const VkDeviceSize minimumCapacity = aligned(size, alignment);
 	VkDeviceSize capacity = dedicated ? minimumCapacity : std::max(BlockCapacity, minimumCapacity);
-	auto block = std::make_unique<Block>();
+	auto block = std::make_unique<Block>(this->device.handle());
 	block->capacity = capacity;
 	block->memoryType = memoryType;
 	block->dedicated = dedicated;
@@ -224,27 +159,27 @@ VulkanTextureAllocation VulkanTextureAllocator::allocate_block(const std::uint32
 #ifdef NORTHREND_GPU_PROFILING
 	const auto allocationStart = std::chrono::steady_clock::now();
 #endif
-	VkResult result = vkAllocateMemory(this->device.handle(), &allocateInfo, nullptr, &block->memory);
+	VkDeviceMemory memory = VK_NULL_HANDLE;
+	VkResult result = vkAllocateMemory(this->device.handle(), &allocateInfo, nullptr, &memory);
 
 	if (result != VK_SUCCESS && !dedicated && capacity != minimumCapacity) {
 		capacity = minimumCapacity;
 		block->capacity = capacity;
 		allocateInfo.allocationSize = capacity;
-		result = vkAllocateMemory(this->device.handle(), &allocateInfo, nullptr, &block->memory);
+		result = vkAllocateMemory(this->device.handle(), &allocateInfo, nullptr, &memory);
 	}
+
 #ifdef NORTHREND_GPU_PROFILING
 	this->allocationMilliseconds +=
 		std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - allocationStart).count();
 #endif
 
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to allocate Vulkan texture memory: " + std::to_string(result));
-	}
-
+	check_vulkan(result, "Failed to allocate Vulkan texture memory");
+	block->memory = memory;
 	block->used = size;
 
 	if (!dedicated && size < capacity) {
-		block->freeRanges.push_back(Range {.offset = size, .size = capacity - size});
+		block->freeRanges = VulkanFreeRanges(size, capacity);
 	}
 
 	const std::size_t index = this->store(std::move(block));

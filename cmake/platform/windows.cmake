@@ -1,12 +1,19 @@
-# SDL3 is available; Direct3D can become the default once implemented.
+# Windows uses SDL3 with Vulkan rendering.
 
 set(NORTHREND_DEFAULT_BACKEND SDL3)
-set(NORTHREND_DEFAULT_RENDERER "")
+set(NORTHREND_DEFAULT_RENDERER Vulkan)
 
 set(NORTHREND_SUPPORTED_BACKENDS
   SDL3)
 
-set(NORTHREND_SUPPORTED_RENDERERS "")
+set(NORTHREND_SUPPORTED_RENDERERS
+  Vulkan)
 
 set(NORTHREND_PLATFORM_HEADERS
   Backend/Window/Handle/win32.hpp)
+
+set(NORTHREND_VULKAN_PLATFORM_SOURCES
+  Render/Vulkan/Platform/Windows/surface.cpp)
+
+set(NORTHREND_VULKAN_PLATFORM_DEFINITIONS
+  VK_USE_PLATFORM_WIN32_KHR)

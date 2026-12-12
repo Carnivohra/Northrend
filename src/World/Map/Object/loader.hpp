@@ -39,7 +39,14 @@ public:
 	void stop() noexcept;
 
 private:
-	enum class Phase : std::uint8_t { rootLoading, rootParsing, groupsLoading, groupsParsing };
+	enum class Phase : std::uint8_t {
+		rootLoading,
+		rootParsing,
+		groupsLoading,
+		groupsParsing,
+		texturesLoading,
+		impostorBaking
+	};
 
 	struct Entry final {
 		std::shared_ptr<MapObjectState> state;

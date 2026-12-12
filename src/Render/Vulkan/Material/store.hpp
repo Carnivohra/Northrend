@@ -17,7 +17,7 @@ class VulkanTextureStore;
 
 class VulkanMaterialStore final {
 public:
-	static constexpr std::size_t MaximumTextures = 64;
+	static constexpr std::size_t MaximumTextures = MaterialData::MaximumTextures;
 
 	VulkanMaterialStore(VulkanDevice& device, const VulkanTextureStore& textures);
 	~VulkanMaterialStore();
@@ -30,6 +30,12 @@ public:
 	void collect(std::uint64_t completedSerial) noexcept;
 	void bind(VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout, MaterialHandle handle) const noexcept;
 	[[nodiscard]] std::uint64_t revision() const noexcept;
+
+	[[nodiscard]] std::uint64_t revision(MaterialHandle handle) const noexcept {
+		const auto id = handle.id();
+		return id != 0 && id <= handleRevisions.size() ? handleRevisions[id - 1] : 0;
+	}
+
 	[[nodiscard]] MaterialProperties properties(MaterialHandle handle) const noexcept;
 	[[nodiscard]] VkDescriptorSetLayout descriptor_layout() const noexcept;
 
@@ -40,11 +46,13 @@ private:
 		VkDescriptorPool handle;
 		std::size_t used;
 	};
+
 	struct Retired {
 		std::uint64_t serial;
 		std::size_t pool;
 		VkDescriptorSet set;
 	};
+
 	[[nodiscard]] std::size_t available_pool();
 	static constexpr std::size_t MaterialsPerPool = 256;
 
@@ -52,6 +60,7 @@ private:
 	const VulkanTextureStore& textures;
 	std::vector<VkDescriptorSet> materials;
 	std::vector<MaterialProperties> materialProperties;
+	std::vector<std::uint64_t> handleRevisions;
 	std::uint64_t currentRevision = 0;
 	std::vector<Retired> retired;
 	std::vector<std::size_t> materialPools;

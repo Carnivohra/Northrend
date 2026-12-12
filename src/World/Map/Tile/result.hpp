@@ -9,6 +9,7 @@
 namespace Northrend {
 
 class MapTile;
+
 class TileResult final {
 public:
 	TileResult(TileRequest request, std::shared_ptr<const MapTile> tile,

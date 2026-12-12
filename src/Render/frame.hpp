@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Render/camera.hpp"
+#include "Render/Cluster/occlusion.hpp"
 #include "Render/Cluster/instance.hpp"
 #include "Render/instances.hpp"
 #include "Render/light.hpp"
@@ -21,6 +22,7 @@ struct RenderFrame final {
 	std::uint64_t visibilityRevision;
 	std::uint64_t clustersRevision;
 	std::uint64_t sectionsRevision;
+	ClusterOcclusion& occlusion;
 	const RenderInstanceGroups& groups;
 	const Camera& camera;
 	const Matrix4& view;

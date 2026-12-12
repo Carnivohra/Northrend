@@ -2,6 +2,7 @@
 
 #include "Backend/Window/window.hpp"
 #include "Render/Vulkan/device.hpp"
+#include "Render/Vulkan/uniform.hpp"
 #include "Render/Vulkan/instance.hpp"
 #include "Render/Vulkan/Material/store.hpp"
 #include "Render/Vulkan/Mesh/store.hpp"
@@ -17,7 +18,6 @@
 namespace Northrend {
 
 VulkanRenderer::VulkanRenderer(const Window& window) {
-	constexpr VkClearColorValue ClearColor {.float32 = {0.015F, 0.035F, 0.080F, 1.000F}};
 	const NativeWindowHandle nativeHandle = window.native_handle();
 	const char* platformExtension = VulkanPlatform::surface_extension(nativeHandle);
 
@@ -28,7 +28,7 @@ VulkanRenderer::VulkanRenderer(const Window& window) {
 	this->textures = std::make_unique<VulkanTextureStore>(*this->device);
 	this->materials = std::make_unique<VulkanMaterialStore>(*this->device, *this->textures);
 	this->swapchain = std::make_unique<VulkanSwapchain>(*this->device, *this->meshes, *this->materials, *this->textures,
-		this->surface->handle(), window, ClearColor);
+		this->surface->handle(), window, VulkanFrameUniform::HorizonColor);
 }
 
 VulkanRenderer::~VulkanRenderer() = default;

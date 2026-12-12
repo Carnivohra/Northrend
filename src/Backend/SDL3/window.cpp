@@ -58,7 +58,7 @@ void SDL3Window::resize(int width, int height) noexcept {
 }
 
 NativeWindowHandle SDL3Window::native_handle() const {
-#if defined(__ANDROID__) || defined(__linux__)
+#if defined(__ANDROID__) || defined(__linux__) || defined(_WIN32)
 	const SDL_PropertiesID properties = SDL_GetWindowProperties(this->window);
 
 	if (properties == 0) {
@@ -81,6 +81,17 @@ NativeWindowHandle SDL3Window::native_handle() const {
 	}
 
 	throw std::runtime_error("SDL3 did not provide an Android native window within the startup timeout");
+#elif defined(_WIN32)
+	const Win32WindowHandle handle {
+		.instance = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER, nullptr),
+		.window = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)
+	};
+
+	if (!handle.instance || !handle.window) {
+		throw std::runtime_error("SDL3 did not provide a Win32 window handle");
+	}
+
+	return handle;
 #elif defined(__linux__)
 	void* waylandDisplay = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
 	void* waylandSurface = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr);

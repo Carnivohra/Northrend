@@ -15,7 +15,8 @@ public:
 		std::array<std::uint32_t, 4> textures {};
 		std::uint32_t alphaLayer = 0;
 		std::uint32_t layerCount = 1;
-		std::array<std::uint32_t, 2> padding {};
+		std::uint32_t alphaChannel = 0;
+		std::uint32_t weightedAlpha = 0;
 	};
 
 	TextureBlendData(std::span<const TextureHandle> textures, TextureHandle alpha, std::span<const Cell> cells,

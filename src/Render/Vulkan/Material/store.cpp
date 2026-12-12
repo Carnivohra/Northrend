@@ -1,5 +1,6 @@
 #include "Render/Vulkan/Material/store.hpp"
 
+#include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/device.hpp"
 #include "Render/Vulkan/Texture/store.hpp"
 #include "Render/Vulkan/Texture/texture.hpp"
@@ -8,7 +9,6 @@
 #include <array>
 #include <limits>
 #include <stdexcept>
-#include <string>
 
 namespace Northrend {
 
@@ -45,13 +45,8 @@ VulkanMaterialStore::VulkanMaterialStore(VulkanDevice& device, const VulkanTextu
 			.bindingCount = static_cast<std::uint32_t>(bindings.size()),
 			.pBindings = bindings.data()
 		};
-		VkResult result = vkCreateDescriptorSetLayout(this->device.handle(), &layoutInfo, nullptr,
-			&this->descriptorLayout);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error(
-				"Failed to create the Vulkan material descriptor layout: " + std::to_string(result));
-		}
+		check_vulkan(vkCreateDescriptorSetLayout(this->device.handle(), &layoutInfo, nullptr, &this->descriptorLayout),
+			"Failed to create the Vulkan material descriptor layout");
 
 		const VkSamplerCreateInfo samplerInfo {
 			.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
@@ -73,22 +68,16 @@ VulkanMaterialStore::VulkanMaterialStore(VulkanDevice& device, const VulkanTextu
 			.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK,
 			.unnormalizedCoordinates = VK_FALSE
 		};
-		result = vkCreateSampler(this->device.handle(), &samplerInfo, nullptr, &this->textureSampler);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to create the Vulkan texture sampler: " + std::to_string(result));
-		}
+		check_vulkan(vkCreateSampler(this->device.handle(), &samplerInfo, nullptr, &this->textureSampler),
+			"Failed to create the Vulkan texture sampler");
 
 		VkSamplerCreateInfo alphaSamplerInfo = samplerInfo;
 		alphaSamplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
 		alphaSamplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 		alphaSamplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 		alphaSamplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-		result = vkCreateSampler(this->device.handle(), &alphaSamplerInfo, nullptr, &this->alphaSampler);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to create the Vulkan alpha sampler: " + std::to_string(result));
-		}
+		check_vulkan(vkCreateSampler(this->device.handle(), &alphaSamplerInfo, nullptr, &this->alphaSampler),
+			"Failed to create the Vulkan alpha sampler");
 	} catch (...) {
 		this->destroy();
 		throw;
@@ -101,9 +90,11 @@ VulkanMaterialStore::~VulkanMaterialStore() {
 
 std::size_t VulkanMaterialStore::available_pool() {
 	for (std::size_t i = 0; i < this->pools.size(); ++i) {
-		if (this->pools[i].used < MaterialsPerPool)
+		if (this->pools[i].used < MaterialsPerPool) {
 			return i;
+		}
 	}
+
 	this->pools.reserve(this->pools.size() + 1);
 	const VkDescriptorPoolSize poolSize {
 		.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
@@ -118,11 +109,8 @@ std::size_t VulkanMaterialStore::available_pool() {
 		.pPoolSizes = &poolSize
 	};
 	VkDescriptorPool handle;
-	const VkResult result = vkCreateDescriptorPool(this->device.handle(), &poolInfo, nullptr, &handle);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create the Vulkan material descriptor pool: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateDescriptorPool(this->device.handle(), &poolInfo, nullptr, &handle),
+		"Failed to create the Vulkan material descriptor pool");
 
 	this->pools.push_back({handle, 0});
 	return this->pools.size() - 1;
@@ -142,6 +130,7 @@ void VulkanMaterialStore::store(const MaterialHandle handle, const MaterialData&
 	const std::size_t index = static_cast<std::size_t>(rawIndex);
 
 	if (this->materials.size() <= index) {
+		handleRevisions.resize(index + 1);
 		this->materialPools.resize(index + 1);
 		this->materialProperties.resize(index + 1);
 		this->materials.resize(index + 1, VK_NULL_HANDLE);
@@ -160,11 +149,8 @@ void VulkanMaterialStore::store(const MaterialHandle handle, const MaterialData&
 		.pSetLayouts = &this->descriptorLayout
 	};
 	VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
-	const VkResult result = vkAllocateDescriptorSets(this->device.handle(), &allocateInfo, &descriptorSet);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to allocate a Vulkan material descriptor set: " + std::to_string(result));
-	}
+	check_vulkan(vkAllocateDescriptorSets(this->device.handle(), &allocateInfo, &descriptorSet),
+		"Failed to allocate a Vulkan material descriptor set");
 
 	try {
 		std::array<VkDescriptorImageInfo, MaximumTextures> images;
@@ -187,7 +173,7 @@ void VulkanMaterialStore::store(const MaterialHandle handle, const MaterialData&
 				throw std::runtime_error("Vulkan material references a missing texture");
 			}
 
-			images[texture].imageView = image->view();
+			images[texture].imageView = image->view(data.properties().blendMode == 1);
 		}
 
 		const VulkanTexture* alpha = data.alpha() ? this->textures.find(data.alpha()) : fallback;
@@ -257,7 +243,7 @@ void VulkanMaterialStore::store(const MaterialHandle handle, const MaterialData&
 	this->materials[index] = descriptorSet;
 	this->materialProperties[index] = data.properties();
 	this->materialProperties[index].textureCount = static_cast<std::uint32_t>(data.textures().size());
-	++this->currentRevision;
+	handleRevisions[index] = ++this->currentRevision;
 }
 
 void VulkanMaterialStore::erase(const MaterialHandle handle, const std::uint64_t retirementSerial) {
@@ -275,7 +261,7 @@ void VulkanMaterialStore::erase(const MaterialHandle handle, const std::uint64_t
 	this->retired.push_back({retirementSerial, this->materialPools[index], material});
 	material = VK_NULL_HANDLE;
 	this->materialProperties[static_cast<std::size_t>(index)] = {};
-	++this->currentRevision;
+	handleRevisions[index] = ++this->currentRevision;
 }
 
 void VulkanMaterialStore::collect(const std::uint64_t completedSerial) noexcept {
@@ -338,6 +324,7 @@ void VulkanMaterialStore::destroy() noexcept {
 	for (const auto& pool : this->pools) {
 		vkDestroyDescriptorPool(this->device.handle(), pool.handle, nullptr);
 	}
+
 	this->pools.clear();
 
 	if (this->descriptorLayout != VK_NULL_HANDLE) {

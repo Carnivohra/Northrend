@@ -20,10 +20,12 @@ public:
 	[[nodiscard]] std::span<const MeshLevel> levels() const noexcept;
 	[[nodiscard]] std::size_t section_count() const noexcept;
 	[[nodiscard]] std::size_t level_count() const noexcept;
-	// Identical immutable index data may share an allocation across meshes.
+
+	// Full-resolution sections with identical topology may share indices across meshes.
 	[[nodiscard]] bool reusable_indices() const noexcept {
 		return this->reusableIndices;
 	}
+
 	[[nodiscard]] MeshIndexType index_type() const noexcept;
 
 private:

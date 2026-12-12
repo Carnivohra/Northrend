@@ -1,7 +1,6 @@
 #include "Render/Vulkan/Platform/Linux/x11.hpp"
 
-#include <stdexcept>
-#include <string>
+#include "Render/Vulkan/result.hpp"
 
 namespace Northrend::VulkanPlatform {
 
@@ -15,11 +14,8 @@ VkSurfaceKHR create_x11_surface(VkInstance instance, const X11WindowHandle& hand
 	};
 
 	VkSurfaceKHR surface = VK_NULL_HANDLE;
-	const VkResult result = vkCreateXlibSurfaceKHR(instance, &createInfo, nullptr, &surface);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create Vulkan X11 surface: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateXlibSurfaceKHR(instance, &createInfo, nullptr, &surface),
+		"Failed to create Vulkan X11 surface");
 
 	return surface;
 }

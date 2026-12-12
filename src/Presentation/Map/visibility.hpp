@@ -21,9 +21,11 @@ public:
 	[[nodiscard]] const Frustum& frustum() const noexcept {
 		return *this->view;
 	}
+
 	[[nodiscard]] Frustum::PlaneMask planes(std::size_t tile) const noexcept {
 		return this->tiles[tile].planes;
 	}
+
 	[[nodiscard]] std::span<const std::uint16_t> visible_tiles() const noexcept {
 		return std::span(this->visible).first(this->visibleCount);
 	}
@@ -41,6 +43,7 @@ private:
 		std::uint16_t position = 0;
 		Frustum::PlaneMask planes = Frustum::Outside;
 	};
+
 	std::array<Tile, TileGrid::TileCount> tiles {};
 	std::array<std::uint16_t, TileGrid::TileCount> active {}, visible {};
 	std::size_t activeCount = 0, visibleCount = 0;

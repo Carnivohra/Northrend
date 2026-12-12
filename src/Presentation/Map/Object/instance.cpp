@@ -24,14 +24,20 @@ namespace Northrend {
 
 PresentationMapObjectInstance::PresentationMapObjectInstance(std::shared_ptr<const MapObjectAsset> model,
 	const MapObjectPlacement& placement) :
-	objectModel(std::move(model)), objectTransform(transform(placement)), minimumBounds(minimum(placement)),
-	maximumBounds(maximum(placement)) {
+	objectModel(std::move(model)), objectTransform(transform(placement)),
+	minimumBounds(position({placement.maximum.x, placement.minimum.y, placement.maximum.z})),
+	maximumBounds(position({placement.minimum.x, placement.maximum.y, placement.minimum.z})) {
 	const std::span<const RenderCluster> clusters = this->objectModel->geometry().clusters();
 	this->clusters.reserve(clusters.size());
 
 	for (const RenderCluster& cluster : clusters) {
 		const auto [minimum, maximum] = transform_bounds(this->objectTransform, cluster.minimum, cluster.maximum);
-		this->clusters.push_back(Cluster {.minimum = minimum, .maximum = maximum, .entity = {}});
+		this->clusters.push_back(Cluster {
+			.minimum = minimum,
+			.maximum = maximum,
+			.entity = {},
+			.distantError = cluster.distantError * std::abs(placement.scale)
+		});
 	}
 }
 
@@ -66,7 +72,9 @@ void PresentationMapObjectInstance::publish(const PresentationMapObjectResource&
 				}
 
 				const Entity entity = scene.registry().create();
-				this->entities.push_back(entity);
+				this->entities.push_back(
+					{entity, sections[section].meshSection,
+						sections[section].distantSection.value_or(sections[section].meshSection)});
 				scene.registry().emplace<RenderInstance>(entity,
 					RenderInstance {
 						.mesh = resource.mesh(),
@@ -87,8 +95,8 @@ void PresentationMapObjectInstance::publish(const PresentationMapObjectResource&
 }
 
 void PresentationMapObjectInstance::remove(RenderScene& scene) {
-	for (const Entity entity : this->entities) {
-		scene.registry().destroy(entity);
+	for (const auto& section : this->entities) {
+		scene.registry().destroy(section.entity);
 	}
 
 	this->entities.clear();
@@ -101,15 +109,18 @@ void PresentationMapObjectInstance::remove(RenderScene& scene) {
 
 		cluster.entityCount = 0;
 		cluster.visible = false;
+		cluster.distant = false;
 	}
+
 	this->inView = false;
 }
 
 std::size_t PresentationMapObjectInstance::update_visibility(const Frustum& frustum, const bool inView,
-	RenderScene& scene) {
+	const MapObjectLodView& view, RenderScene& scene) {
 	if (!inView && !this->inView) {
 		return 0;
 	}
+
 	std::size_t visibleSections = 0;
 
 	for (Cluster& cluster : this->clusters) {
@@ -119,20 +130,46 @@ std::size_t PresentationMapObjectInstance::update_visibility(const Frustum& frus
 			visibleSections += cluster.entityCount;
 		}
 
-		if (visible == cluster.visible) {
+		bool distant = cluster.distant;
+
+		if (visible && cluster.distantError > 0.0F) {
+			const RenderClusterBounds bounds {cluster.minimum, cluster.maximum};
+			const float depth = bounds.nearest_depth(view.position, view.forward);
+			const float pixelThreshold = cluster.distant ? 1.25F : 0.8F;
+			distant = cluster.distantError * view.focalLength < depth * pixelThreshold;
+		}
+
+		if (visible == cluster.visible && distant == cluster.distant) {
 			continue;
 		}
 
 		for (std::size_t i = cluster.firstEntity; i < cluster.firstEntity + cluster.entityCount; ++i) {
-			const bool modified = scene.registry().modify<RenderVisibility>(this->entities[i],
+			const auto& section = this->entities[i];
+
+			if (distant != cluster.distant && section.nearSection != section.farSection) {
+				if (!scene.registry().modify<RenderInstance>(section.entity, [&](RenderInstance& instance) {
+						instance.section = distant ? section.farSection : section.nearSection;
+					})) {
+					throw std::runtime_error("WMO render instance is missing");
+				}
+			}
+
+			if (visible == cluster.visible) {
+				continue;
+			}
+
+			const bool modified = scene.registry().modify<RenderVisibility>(section.entity,
 				[visible](RenderVisibility& visibility) { visibility.visible = visible; });
+
 			if (!modified) {
 				throw std::runtime_error("WMO render instance is missing");
 			}
 		}
 
 		cluster.visible = visible;
+		cluster.distant = distant;
 	}
+
 	this->inView = inView;
 	return visibleSections;
 }
@@ -140,24 +177,6 @@ std::size_t PresentationMapObjectInstance::update_visibility(const Frustum& frus
 Vector3 PresentationMapObjectInstance::position(const Vector3& source) noexcept {
 	static constexpr float MapCenter = 17066.666F;
 	return Vector3 {.x = MapCenter - source.z, .y = MapCenter - source.x, .z = source.y};
-}
-
-Vector3 PresentationMapObjectInstance::minimum(const MapObjectPlacement& placement) noexcept {
-	static constexpr float MapCenter = 17066.666F;
-	return Vector3 {
-		.x = MapCenter - placement.maximum.z,
-		.y = MapCenter - placement.maximum.x,
-		.z = placement.minimum.y
-	};
-}
-
-Vector3 PresentationMapObjectInstance::maximum(const MapObjectPlacement& placement) noexcept {
-	static constexpr float MapCenter = 17066.666F;
-	return Vector3 {
-		.x = MapCenter - placement.minimum.z,
-		.y = MapCenter - placement.minimum.x,
-		.z = placement.maximum.y
-	};
 }
 
 Matrix4 PresentationMapObjectInstance::transform(const MapObjectPlacement& placement) noexcept {

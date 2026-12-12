@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Render/Vulkan/Texture/allocation.hpp"
+#include "Render/Vulkan/ranges.hpp"
 
 #include <volk.h>
 
@@ -35,25 +36,26 @@ public:
 #endif
 
 private:
-	struct Range final {
-		VkDeviceSize offset;
-		VkDeviceSize size;
-	};
-
 	struct Block final {
+		explicit Block(VkDevice device) : device(device) {}
+
+		~Block();
+
+		Block(const Block&) = delete;
+		Block& operator=(const Block&) = delete;
+
+		VkDevice device;
 		VkDeviceMemory memory = VK_NULL_HANDLE;
 		VkDeviceSize capacity = 0;
 		VkDeviceSize used = 0;
 		std::uint32_t memoryType = 0;
 		bool dedicated = false;
-		std::vector<Range> freeRanges;
+		VulkanFreeRanges freeRanges;
 	};
 
 	static constexpr VkDeviceSize BlockCapacity = 64ULL * 1024ULL * 1024ULL;
 
 	[[nodiscard]] static VkDeviceSize aligned(VkDeviceSize offset, VkDeviceSize alignment);
-	[[nodiscard]] static bool allocate(Block& block, VkDeviceSize size, VkDeviceSize alignment, VkDeviceSize& offset);
-	static void merge(Block& block) noexcept;
 	[[nodiscard]] VulkanTextureAllocation allocate_block(std::uint32_t memoryType, VkDeviceSize size,
 		VkDeviceSize alignment, VkImage image, bool dedicated);
 	[[nodiscard]] std::size_t store(std::unique_ptr<Block> block);

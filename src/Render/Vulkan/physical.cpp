@@ -1,11 +1,12 @@
 #include "Render/Vulkan/physical.hpp"
 
+#include "Render/Vulkan/result.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstring>
 #include <optional>
 #include <stdexcept>
-#include <string>
 #include <vector>
 
 namespace Northrend {
@@ -19,11 +20,8 @@ VulkanPhysicalDevice::VulkanPhysicalDevice(VkInstance instance, VkSurfaceKHR sur
 	}
 
 	std::vector<VkPhysicalDevice> devices(deviceCount);
-	result = vkEnumeratePhysicalDevices(instance, &deviceCount, devices.data());
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to enumerate Vulkan graphics devices: " + std::to_string(result));
-	}
+	check_vulkan(vkEnumeratePhysicalDevices(instance, &deviceCount, devices.data()),
+		"Failed to enumerate Vulkan graphics devices");
 
 	std::uint32_t bestScore = 0;
 

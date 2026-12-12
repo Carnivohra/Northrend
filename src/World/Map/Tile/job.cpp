@@ -68,7 +68,7 @@ void TileJob::execute(const std::stop_token stopToken) {
 		try {
 			const Adt adt(this->assetRequest.data());
 			auto payload = std::make_unique<TerrainPayload>(adt, this->tileRequest.high_resolution_alpha());
-			auto tile = std::make_shared<MapTile>(adt, this->objects, this->objectPriority,
+			auto tile = std::make_shared<MapTile>(adt, *payload, this->objects, this->objectPriority,
 				this->tileRequest.generation());
 			return TileResult(this->tileRequest, std::move(tile), std::move(payload));
 		} catch (...) {

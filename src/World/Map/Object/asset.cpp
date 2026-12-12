@@ -4,6 +4,7 @@
 #include "Asset/Format/WMO/group.hpp"
 #include "Asset/Format/WMO/wmo.hpp"
 
+#include <array>
 #include <optional>
 
 namespace Northrend {
@@ -28,14 +29,18 @@ MapObjectAsset::MapObjectAsset(const Wmo& root, const std::span<const WmoGroup> 
 	}
 }
 
-MapObjectAsset::MapObjectAsset(M2&& model) : modelGeometry(model) {
+MapObjectAsset::MapObjectAsset(M2&& model, bool simplify, bool preserveBranches) :
+	modelGeometry(model, simplify, preserveBranches) {
+	// M2 material IDs and renderer blend IDs differ for additive and modulated passes.
+	constexpr std::array<std::uint32_t, 7> blendModes {0, 1, 2, 10, 3, 4, 5};
 	this->modelMaterials.reserve(model.batches.size());
+
 	for (const auto& batch : model.batches) {
 		this->modelMaterials.push_back(MapObjectMaterial {
 			.texture1 = texture(batch.texture),
 			.texture2 = {},
 			.flags = batch.flags,
-			.blendMode = batch.blend
+			.blendMode = batch.blend < blendModes.size() ? blendModes[batch.blend] : batch.blend
 		});
 	}
 }

@@ -123,10 +123,6 @@ std::size_t VulkanMeshArena::page_count() const noexcept {
 	return this->pages.size();
 }
 
-std::uint64_t VulkanMeshArena::revision() const noexcept {
-	return this->currentRevision;
-}
-
 VkDeviceSize VulkanMeshArena::aligned(const VkDeviceSize size) {
 	if (size == 0) {
 		throw std::invalid_argument("Vulkan mesh allocation size must be positive");
@@ -151,7 +147,6 @@ VulkanMeshAllocation VulkanMeshArena::allocate_page(const VkDeviceSize size) {
 	}
 
 	this->pages.push_back(std::move(added));
-	++this->currentRevision;
 	return VulkanMeshAllocation {.page = page, .offset = *offset, .size = size};
 }
 

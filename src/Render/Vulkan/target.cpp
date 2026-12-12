@@ -1,12 +1,11 @@
 #include "Render/Vulkan/target.hpp"
 
+#include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/depth.hpp"
 #include "Render/Vulkan/device.hpp"
 
 #include <array>
 #include <cstdint>
-#include <stdexcept>
-#include <string>
 
 namespace Northrend {
 
@@ -54,13 +53,7 @@ void VulkanRenderTarget::create_image_views(std::span<const VkImage> images) {
 			.image = image,
 			.viewType = VK_IMAGE_VIEW_TYPE_2D,
 			.format = this->imageFormat,
-			.components =
-				VkComponentMapping {
-					.r = VK_COMPONENT_SWIZZLE_IDENTITY,
-					.g = VK_COMPONENT_SWIZZLE_IDENTITY,
-					.b = VK_COMPONENT_SWIZZLE_IDENTITY,
-					.a = VK_COMPONENT_SWIZZLE_IDENTITY
-				},
+			.components = {},
 			.subresourceRange = VkImageSubresourceRange {
 				.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
 				.baseMipLevel = 0,
@@ -70,11 +63,8 @@ void VulkanRenderTarget::create_image_views(std::span<const VkImage> images) {
 			}
 		};
 		VkImageView imageView = VK_NULL_HANDLE;
-		const VkResult result = vkCreateImageView(this->device.handle(), &createInfo, nullptr, &imageView);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to create a Vulkan swapchain image view: " + std::to_string(result));
-		}
+		check_vulkan(vkCreateImageView(this->device.handle(), &createInfo, nullptr, &imageView),
+			"Failed to create a Vulkan swapchain image view");
 
 		this->imageViews.push_back(imageView);
 	}
@@ -161,11 +151,8 @@ void VulkanRenderTarget::create_render_pass() {
 		.dependencyCount = static_cast<std::uint32_t>(dependencies.size()),
 		.pDependencies = dependencies.data()
 	};
-	const VkResult result = vkCreateRenderPass(this->device.handle(), &createInfo, nullptr, &this->renderPass);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create the Vulkan render pass: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateRenderPass(this->device.handle(), &createInfo, nullptr, &this->renderPass),
+		"Failed to create the Vulkan render pass");
 }
 
 void VulkanRenderTarget::create_framebuffers() {
@@ -185,11 +172,8 @@ void VulkanRenderTarget::create_framebuffers() {
 			.layers = 1
 		};
 		VkFramebuffer framebuffer = VK_NULL_HANDLE;
-		const VkResult result = vkCreateFramebuffer(this->device.handle(), &createInfo, nullptr, &framebuffer);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to create a Vulkan framebuffer: " + std::to_string(result));
-		}
+		check_vulkan(vkCreateFramebuffer(this->device.handle(), &createInfo, nullptr, &framebuffer),
+			"Failed to create a Vulkan framebuffer");
 
 		this->framebuffers.push_back(framebuffer);
 	}

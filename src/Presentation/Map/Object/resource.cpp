@@ -61,6 +61,24 @@ void PresentationMapObjectResource::retain(PresentationTextureCache& textures, R
 void PresentationMapObjectResource::release(MeshHandleAllocator& meshAllocator,
 	MaterialHandleAllocator& materialAllocator, PresentationMaterialCache& sharedMaterials,
 	PresentationTextureCache& textures, Renderer& renderer) {
+	if (impostorMaterial) {
+		sharedMaterials.release(impostorMaterial, materialAllocator, renderer);
+		impostorMaterial = {};
+	}
+
+	if (impostorMesh) {
+		renderer.remove_mesh(impostorMesh);
+		meshAllocator.release(impostorMesh);
+		impostorMesh = {};
+	}
+
+	for (auto* handle : {&impostorColor, &impostorSurface}) {
+		if (*handle) {
+			textures.remove(*handle, renderer);
+			*handle = {};
+		}
+	}
+
 	if (this->objectMesh) {
 		renderer.remove_mesh(this->objectMesh);
 		meshAllocator.release(this->objectMesh);
@@ -110,6 +128,7 @@ void PresentationMapObjectResource::store(MeshHandleAllocator& meshAllocator,
 
 	const auto levels = geometry.detail_levels();
 	std::vector<MeshLevel> sections(geometry.sections().size() * levels);
+
 	for (const auto& section : geometry.sections()) {
 		for (std::size_t lod = 0; lod < levels; ++lod) {
 			const auto indices = geometry.section_indices(section, lod);
@@ -120,9 +139,31 @@ void PresentationMapObjectResource::store(MeshHandleAllocator& meshAllocator,
 			};
 		}
 	}
+
+	for (const auto& section : geometry.distant_sections()) {
+		sections.push_back(MeshLevel {
+			.indices = std::as_bytes(geometry.section_indices(section, 0)),
+			.indexCount = section.indexCount,
+			.firstVertex = section.firstVertex
+		});
+	}
+
 	const MeshData meshData(std::as_bytes(geometry.vertices()), sections, levels, MeshIndexType::unsigned16);
 	MeshHandle mesh;
-	std::vector<MaterialHandle> materials(this->objectModel->materials().size());
+	const auto sourceMaterials = this->objectModel->materials();
+	std::vector<MaterialHandle> materials(sourceMaterials.size() + geometry.texture_palettes().size());
+	std::vector<bool> used;
+
+	if (!geometry.texture_palettes().empty()) {
+		used.resize(sourceMaterials.size());
+
+		for (const auto& section : geometry.sections()) {
+			if (section.material < used.size()) {
+				used[section.material] = true;
+			}
+		}
+	}
+
 	bool meshStored = false;
 
 	try {
@@ -130,10 +171,10 @@ void PresentationMapObjectResource::store(MeshHandleAllocator& meshAllocator,
 		renderer.store_mesh(mesh, meshData);
 		meshStored = true;
 
-		for (std::size_t index = 0; index < this->objectModel->materials().size(); ++index) {
-			const MapObjectMaterial& material = this->objectModel->materials()[index];
+		for (std::size_t index = 0; index < sourceMaterials.size(); ++index) {
+			const MapObjectMaterial& material = sourceMaterials[index];
 
-			if (!material.texture1) {
+			if (!material.texture1 || (!used.empty() && !used[index])) {
 				continue;
 			}
 
@@ -148,6 +189,21 @@ void PresentationMapObjectResource::store(MeshHandleAllocator& meshAllocator,
 				properties {.shader = material.shader, .blendMode = material.blendMode, .flags = material.flags};
 			materials[index] = sharedMaterials.retain(MaterialData(layers, {}, {}, properties), materialAllocator,
 				renderer);
+		}
+
+		std::array<TextureHandle, MaterialData::MaximumTextures> handles;
+		std::size_t index = sourceMaterials.size();
+
+		for (const auto& palette : geometry.texture_palettes()) {
+			for (std::size_t slot = 0; slot < palette.size(); ++slot) {
+				handles[slot] = textures.find(*sourceMaterials[palette[slot]].texture1);
+			}
+
+			const auto& source = sourceMaterials[palette.front()];
+			const MaterialProperties
+				properties {.blendMode = source.blendMode, .flags = source.flags, .indexedTextures = 1};
+			const MaterialData data {std::span(handles).first(palette.size()), {}, {}, properties};
+			materials[index++] = sharedMaterials.retain(data, materialAllocator, renderer);
 		}
 	} catch (...) {
 		for (const MaterialHandle material : materials) {
@@ -165,6 +221,59 @@ void PresentationMapObjectResource::store(MeshHandleAllocator& meshAllocator,
 		}
 
 		throw;
+	}
+
+	if (const auto& proxy = this->objectModel->impostor; proxy && proxy->radius > 0) {
+		MeshHandle quad;
+		bool uploaded = false;
+
+		try {
+			const auto texture = [&](const auto& pixels, TextureFormat format) {
+				const std::array mips {std::as_bytes(std::span(pixels))};
+				return textures.store(TextureData(format, ObjectImpostor::Width, ObjectImpostor::Height, mips),
+					renderer);
+			};
+			impostorColor = texture(proxy->color, TextureFormat::bgra8Srgb);
+			impostorSurface = texture(proxy->surface, TextureFormat::rgba8Unorm);
+			std::array<MeshVertex, 4> corners {};
+
+			for (unsigned i = 0; i < corners.size(); ++i) {
+				corners[i].position = proxy->center;
+				corners[i].textureCoordinates = {proxy->radius * (i & 1 ? 1 : -1), proxy->radius * (i & 2 ? 1 : -1)};
+			}
+
+			constexpr std::array<std::uint16_t, 6> indices {0, 1, 2, 1, 3, 2};
+			const std::array levels {MeshLevel {.indices = std::as_bytes(std::span(indices)), .indexCount = 6}};
+			quad = meshAllocator.allocate();
+			renderer.store_mesh(quad,
+				MeshData(std::as_bytes(std::span(corners)), levels, 1, MeshIndexType::unsigned16));
+			uploaded = true;
+			const std::array images {impostorColor, impostorSurface};
+			impostorMaterial = sharedMaterials.retain(
+				MaterialData(images, {}, {},
+					MaterialProperties {.shader = MaterialProperties::Impostor, .blendMode = 1, .flags = 4U}),
+				materialAllocator, renderer);
+			impostorMesh = quad;
+		} catch (...) {
+			if (uploaded) {
+				renderer.remove_mesh(quad);
+			}
+
+			if (quad) {
+				meshAllocator.release(quad);
+			}
+
+			if (impostorSurface) {
+				textures.remove(impostorSurface, renderer);
+			}
+
+			if (impostorColor) {
+				textures.remove(impostorColor, renderer);
+			}
+
+			impostorSurface = {};
+			impostorColor = {};
+		}
 	}
 
 	this->objectMesh = mesh;

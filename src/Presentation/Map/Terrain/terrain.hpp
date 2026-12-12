@@ -1,8 +1,9 @@
 #pragma once
 
 #include "ECS/entity.hpp"
-#include "Math/vector.hpp"
+#include "Render/Cluster/bounds.hpp"
 #include "Render/Mesh/mesh.hpp"
+#include "Render/sections.hpp"
 #include "Render/Material/material.hpp"
 #include "Render/Texture/texture.hpp"
 #include "World/Map/Tile/grid.hpp"
@@ -46,21 +47,18 @@ private:
 		PresentationTextureCache& textures, Renderer& renderer, RenderScene& scene, MapVisibility& tiles);
 	void activate(std::size_t tile) noexcept;
 	void deactivate(std::size_t tile) noexcept;
-	[[nodiscard]] static std::uint8_t select_level(float projectedSizeSquared, std::uint8_t current) noexcept;
-
-	static constexpr std::uint8_t UnsetLevel = 0xFF;
 
 	std::array<MeshHandle, TileGrid::TileCount> meshes {};
 	std::array<MaterialHandle, TileGrid::TileCount> materials {};
 	std::array<TextureHandle, TileGrid::TileCount> alphaTextures {};
 	std::array<TextureHandle, TileGrid::TileCount> blendedTextures {};
 	std::array<bool, TileGrid::TileCount> blendedReady {};
+	std::array<std::array<Entity, TerrainGeometry::ClusterCount>, TileGrid::TileCount> clusters {};
+	std::uint64_t occlusionVersion = 0;
 	std::array<Entity, TileGrid::TileCount> entities {};
-	std::array<Vector3, TileGrid::TileCount> minimums {};
-	std::array<Vector3, TileGrid::TileCount> maximums {};
-	std::array<std::array<Vector3, TerrainGeometry::ClusterCount>, TileGrid::TileCount> clusterMinimums {};
-	std::array<std::array<Vector3, TerrainGeometry::ClusterCount>, TileGrid::TileCount> clusterMaximums {};
+	std::array<std::array<RenderClusterBounds, TerrainGeometry::ClusterCount>, TileGrid::TileCount> clusterBounds {};
 	std::array<std::array<std::uint8_t, TerrainGeometry::ClusterCount>, TileGrid::TileCount> selectedLevels {};
+	std::array<std::array<TerrainShading, TerrainGeometry::ClusterCount>, TileGrid::TileCount> selectedShading {};
 	std::array<std::uint16_t, TileGrid::TileCount> visibility {};
 	std::array<std::uint16_t, TileGrid::TileCount> activeTiles {};
 	std::array<std::uint16_t, TileGrid::TileCount> activePositions {};
@@ -68,7 +66,7 @@ private:
 	std::uint64_t cameraRevision = 0;
 	int viewportWidth = 0;
 	int viewportHeight = 0;
-	bool levelsDirty = true;
+	bool visibilityDirty = true;
 };
 
 }

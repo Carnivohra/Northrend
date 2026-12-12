@@ -1,12 +1,12 @@
 #include "Render/Vulkan/device.hpp"
 
+#include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/transfer.hpp"
 
 #include <cstdint>
 #include <memory>
 #include <set>
 #include <stdexcept>
-#include <string>
 #include <vector>
 
 namespace Northrend {
@@ -73,11 +73,8 @@ VulkanDevice::VulkanDevice(VkInstance instance, VkSurfaceKHR surface) : physical
 		.ppEnabledExtensionNames = extensions,
 		.pEnabledFeatures = &features
 	};
-	const VkResult result = vkCreateDevice(this->physicalDevice.handle(), &createInfo, nullptr, &this->device);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create the Vulkan device: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateDevice(this->physicalDevice.handle(), &createInfo, nullptr, &this->device),
+		"Failed to create the Vulkan device");
 
 	volkLoadDevice(this->device);
 	vkGetDeviceQueue(this->device, graphicsFamily, 0, &this->graphicsQueue);

@@ -1,23 +1,19 @@
 #pragma once
 
-#include <volk.h>
+#include "Render/Vulkan/buffer.hpp"
+#include "Render/Vulkan/ranges.hpp"
 
 #include <cstddef>
-#include <memory>
 #include <optional>
 #include <span>
-#include <utility>
-#include <vector>
 
 namespace Northrend {
 
-class VulkanBuffer;
 class VulkanDevice;
 
 class VulkanTransferPage final {
 public:
 	VulkanTransferPage(VulkanDevice& device, VkDeviceSize capacity);
-	~VulkanTransferPage();
 
 	VulkanTransferPage(const VulkanTransferPage&) = delete;
 	VulkanTransferPage& operator=(const VulkanTransferPage&) = delete;
@@ -28,10 +24,8 @@ public:
 	[[nodiscard]] VkBuffer handle() const noexcept;
 
 private:
-	void merge_free_ranges() noexcept;
-
-	std::unique_ptr<VulkanBuffer> buffer;
-	std::vector<std::pair<VkDeviceSize, VkDeviceSize>> freeRanges;
+	VulkanBuffer buffer;
+	VulkanFreeRanges freeRanges;
 };
 
 }

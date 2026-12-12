@@ -33,6 +33,12 @@ target_compile_features(flecs-static
   PRIVATE
     c_std_99)
 
+if(WIN32)
+  target_link_libraries(flecs-static
+    PRIVATE
+      dbghelp)
+endif()
+
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
   target_compile_options(flecs-static
     PRIVATE

@@ -23,6 +23,7 @@ void main() {
 
 	// Odd-sized levels overlap by one source texel in normalized coordinates.
 	const ivec2 footprint = min(settings.sourceExtent, 2 + (settings.sourceExtent & 1));
+
 	for (int y = 0; y < footprint.y; ++y) {
 		for (int x = 0; x < footprint.x; ++x) {
 			depth = min(depth, texelFetch(sourceDepth, min(source + ivec2(x, y), maximum), 0).r);

@@ -148,6 +148,7 @@ void Wtf::write(std::ostream& stream, const Command& command) {
 		}
 
 		stream.put('"');
+
 		for (const char character : argument) {
 			if (character == '\\' || character == '"') {
 				stream.put('\\');
@@ -155,6 +156,7 @@ void Wtf::write(std::ostream& stream, const Command& command) {
 
 			stream.put(character);
 		}
+
 		stream.put('"');
 	}
 

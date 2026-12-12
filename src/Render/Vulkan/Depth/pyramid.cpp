@@ -1,5 +1,6 @@
 #include "Render/Vulkan/Depth/pyramid.hpp"
 
+#include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/Shader/module.hpp"
 #include "Render/Vulkan/Shader/Depth/pyramid.hpp"
 #include "Render/Vulkan/device.hpp"
@@ -9,7 +10,6 @@
 #include <bit>
 #include <cstdint>
 #include <stdexcept>
-#include <string>
 #include <vector>
 
 namespace Northrend {
@@ -128,13 +128,8 @@ void VulkanDepthPyramid::create_layout() {
 		.bindingCount = static_cast<std::uint32_t>(bindings.size()),
 		.pBindings = bindings.data()
 	};
-	VkResult result = vkCreateDescriptorSetLayout(this->device.handle(), &descriptorInfo, nullptr,
-		&this->descriptorLayout);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error(
-			"Failed to create a Vulkan depth pyramid descriptor layout: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateDescriptorSetLayout(this->device.handle(), &descriptorInfo, nullptr, &this->descriptorLayout),
+		"Failed to create a Vulkan depth pyramid descriptor layout");
 
 	const VkPushConstantRange
 		pushConstants {.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT, .offset = 0, .size = sizeof(std::int32_t) * 2};
@@ -147,11 +142,8 @@ void VulkanDepthPyramid::create_layout() {
 		.pushConstantRangeCount = 1,
 		.pPushConstantRanges = &pushConstants
 	};
-	result = vkCreatePipelineLayout(this->device.handle(), &pipelineInfo, nullptr, &this->pipelineLayout);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create a Vulkan depth pyramid pipeline layout: " + std::to_string(result));
-	}
+	check_vulkan(vkCreatePipelineLayout(this->device.handle(), &pipelineInfo, nullptr, &this->pipelineLayout),
+		"Failed to create a Vulkan depth pyramid pipeline layout");
 }
 
 void VulkanDepthPyramid::create_sampler() {
@@ -175,11 +167,8 @@ void VulkanDepthPyramid::create_sampler() {
 		.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK,
 		.unnormalizedCoordinates = VK_FALSE
 	};
-	const VkResult result = vkCreateSampler(this->device.handle(), &createInfo, nullptr, &this->sampler);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create a Vulkan depth pyramid sampler: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateSampler(this->device.handle(), &createInfo, nullptr, &this->sampler),
+		"Failed to create a Vulkan depth pyramid sampler");
 }
 
 void VulkanDepthPyramid::create_images(const std::size_t imageCount) {
@@ -203,11 +192,8 @@ void VulkanDepthPyramid::create_images(const std::size_t imageCount) {
 			.pQueueFamilyIndices = nullptr,
 			.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED
 		};
-		VkResult result = vkCreateImage(this->device.handle(), &imageInfo, nullptr, &image.handle);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to create a Vulkan depth pyramid image: " + std::to_string(result));
-		}
+		check_vulkan(vkCreateImage(this->device.handle(), &imageInfo, nullptr, &image.handle),
+			"Failed to create a Vulkan depth pyramid image");
 
 		VkMemoryRequirements requirements;
 		vkGetImageMemoryRequirements(this->device.handle(), image.handle, &requirements);
@@ -218,32 +204,20 @@ void VulkanDepthPyramid::create_images(const std::size_t imageCount) {
 			.memoryTypeIndex = this->device.memory_type(requirements.memoryTypeBits,
 				VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)
 		};
-		result = vkAllocateMemory(this->device.handle(), &allocationInfo, nullptr, &image.memory);
+		check_vulkan(vkAllocateMemory(this->device.handle(), &allocationInfo, nullptr, &image.memory),
+			"Failed to allocate Vulkan depth pyramid memory");
 
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to allocate Vulkan depth pyramid memory: " + std::to_string(result));
-		}
+		check_vulkan(vkBindImageMemory(this->device.handle(), image.handle, image.memory, 0),
+			"Failed to bind Vulkan depth pyramid memory");
 
-		result = vkBindImageMemory(this->device.handle(), image.handle, image.memory, 0);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to bind Vulkan depth pyramid memory: " + std::to_string(result));
-		}
-
-		const VkImageViewCreateInfo pyramidViewInfo {
+		VkImageViewCreateInfo viewInfo {
 			.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
 			.pNext = nullptr,
 			.flags = 0,
 			.image = image.handle,
 			.viewType = VK_IMAGE_VIEW_TYPE_2D,
 			.format = VK_FORMAT_R32_SFLOAT,
-			.components =
-				VkComponentMapping {
-					.r = VK_COMPONENT_SWIZZLE_IDENTITY,
-					.g = VK_COMPONENT_SWIZZLE_IDENTITY,
-					.b = VK_COMPONENT_SWIZZLE_IDENTITY,
-					.a = VK_COMPONENT_SWIZZLE_IDENTITY
-				},
+			.components = {},
 			.subresourceRange = VkImageSubresourceRange {
 				.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
 				.baseMipLevel = 0,
@@ -252,44 +226,17 @@ void VulkanDepthPyramid::create_images(const std::size_t imageCount) {
 				.layerCount = 1
 			}
 		};
-		result = vkCreateImageView(this->device.handle(), &pyramidViewInfo, nullptr, &image.view);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error(
-				"Failed to create a Vulkan depth pyramid sampling view: " + std::to_string(result));
-		}
+		check_vulkan(vkCreateImageView(this->device.handle(), &viewInfo, nullptr, &image.view),
+			"Failed to create a Vulkan depth pyramid sampling view");
 
 		image.views.reserve(this->mipCount);
 
 		for (std::uint32_t mip = 0; mip < this->mipCount; ++mip) {
-			const VkImageViewCreateInfo viewInfo {
-				.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-				.pNext = nullptr,
-				.flags = 0,
-				.image = image.handle,
-				.viewType = VK_IMAGE_VIEW_TYPE_2D,
-				.format = VK_FORMAT_R32_SFLOAT,
-				.components =
-					VkComponentMapping {
-						.r = VK_COMPONENT_SWIZZLE_IDENTITY,
-						.g = VK_COMPONENT_SWIZZLE_IDENTITY,
-						.b = VK_COMPONENT_SWIZZLE_IDENTITY,
-						.a = VK_COMPONENT_SWIZZLE_IDENTITY
-					},
-				.subresourceRange = VkImageSubresourceRange {
-					.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-					.baseMipLevel = mip,
-					.levelCount = 1,
-					.baseArrayLayer = 0,
-					.layerCount = 1
-				}
-			};
+			viewInfo.subresourceRange.baseMipLevel = mip;
+			viewInfo.subresourceRange.levelCount = 1;
 			VkImageView view = VK_NULL_HANDLE;
-			result = vkCreateImageView(this->device.handle(), &viewInfo, nullptr, &view);
-
-			if (result != VK_SUCCESS) {
-				throw std::runtime_error("Failed to create a Vulkan depth pyramid view: " + std::to_string(result));
-			}
+			check_vulkan(vkCreateImageView(this->device.handle(), &viewInfo, nullptr, &view),
+				"Failed to create a Vulkan depth pyramid view");
 
 			image.views.push_back(view);
 		}
@@ -304,11 +251,8 @@ void VulkanDepthPyramid::initialize_images() {
 		.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
 		.queueFamilyIndex = this->device.graphics_family()
 	};
-	VkResult result = vkCreateCommandPool(this->device.handle(), &poolInfo, nullptr, &pool);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create a Vulkan depth pyramid command pool: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateCommandPool(this->device.handle(), &poolInfo, nullptr, &pool),
+		"Failed to create a Vulkan depth pyramid command pool");
 
 	try {
 		VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
@@ -319,12 +263,8 @@ void VulkanDepthPyramid::initialize_images() {
 			.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
 			.commandBufferCount = 1
 		};
-		result = vkAllocateCommandBuffers(this->device.handle(), &allocateInfo, &commandBuffer);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error(
-				"Failed to allocate a Vulkan depth pyramid command buffer: " + std::to_string(result));
-		}
+		check_vulkan(vkAllocateCommandBuffers(this->device.handle(), &allocateInfo, &commandBuffer),
+			"Failed to allocate a Vulkan depth pyramid command buffer");
 
 		const VkCommandBufferBeginInfo beginInfo {
 			.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
@@ -332,12 +272,8 @@ void VulkanDepthPyramid::initialize_images() {
 			.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
 			.pInheritanceInfo = nullptr
 		};
-		result = vkBeginCommandBuffer(commandBuffer, &beginInfo);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error(
-				"Failed to begin a Vulkan depth pyramid command buffer: " + std::to_string(result));
-		}
+		check_vulkan(vkBeginCommandBuffer(commandBuffer, &beginInfo),
+			"Failed to begin a Vulkan depth pyramid command buffer");
 
 		std::vector<VkImageMemoryBarrier> barriers;
 		barriers.reserve(this->images.size());
@@ -365,11 +301,7 @@ void VulkanDepthPyramid::initialize_images() {
 
 		vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0,
 			0, nullptr, 0, nullptr, static_cast<std::uint32_t>(barriers.size()), barriers.data());
-		result = vkEndCommandBuffer(commandBuffer);
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to end a Vulkan depth pyramid command buffer: " + std::to_string(result));
-		}
+		check_vulkan(vkEndCommandBuffer(commandBuffer), "Failed to end a Vulkan depth pyramid command buffer");
 
 		const VkSubmitInfo submitInfo {
 			.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
@@ -382,18 +314,11 @@ void VulkanDepthPyramid::initialize_images() {
 			.signalSemaphoreCount = 0,
 			.pSignalSemaphores = nullptr
 		};
-		result = vkQueueSubmit(this->device.graphics_queue(), 1, &submitInfo, VK_NULL_HANDLE);
+		check_vulkan(vkQueueSubmit(this->device.graphics_queue(), 1, &submitInfo, VK_NULL_HANDLE),
+			"Failed to initialize Vulkan depth pyramid images");
 
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error("Failed to initialize Vulkan depth pyramid images: " + std::to_string(result));
-		}
-
-		result = vkQueueWaitIdle(this->device.graphics_queue());
-
-		if (result != VK_SUCCESS) {
-			throw std::runtime_error(
-				"Failed to wait for Vulkan depth pyramid initialization: " + std::to_string(result));
-		}
+		check_vulkan(vkQueueWaitIdle(this->device.graphics_queue()),
+			"Failed to wait for Vulkan depth pyramid initialization");
 	} catch (...) {
 		vkDestroyCommandPool(this->device.handle(), pool, nullptr);
 		throw;
@@ -416,11 +341,8 @@ void VulkanDepthPyramid::create_descriptors(const std::span<const VkImageView> d
 		.poolSizeCount = static_cast<std::uint32_t>(sizes.size()),
 		.pPoolSizes = sizes.data()
 	};
-	VkResult result = vkCreateDescriptorPool(this->device.handle(), &poolInfo, nullptr, &this->descriptorPool);
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to create a Vulkan depth pyramid descriptor pool: " + std::to_string(result));
-	}
+	check_vulkan(vkCreateDescriptorPool(this->device.handle(), &poolInfo, nullptr, &this->descriptorPool),
+		"Failed to create a Vulkan depth pyramid descriptor pool");
 
 	std::vector<VkDescriptorSetLayout> layouts(descriptorCount, this->descriptorLayout);
 	this->descriptors.resize(descriptorCount);
@@ -431,11 +353,8 @@ void VulkanDepthPyramid::create_descriptors(const std::span<const VkImageView> d
 		.descriptorSetCount = descriptorCount,
 		.pSetLayouts = layouts.data()
 	};
-	result = vkAllocateDescriptorSets(this->device.handle(), &allocateInfo, this->descriptors.data());
-
-	if (result != VK_SUCCESS) {
-		throw std::runtime_error("Failed to allocate Vulkan depth pyramid descriptor sets: " + std::to_string(result));
-	}
+	check_vulkan(vkAllocateDescriptorSets(this->device.handle(), &allocateInfo, this->descriptors.data()),
+		"Failed to allocate Vulkan depth pyramid descriptor sets");
 
 	for (std::size_t imageIndex = 0; imageIndex < this->images.size(); ++imageIndex) {
 		const Image& image = this->images[imageIndex];

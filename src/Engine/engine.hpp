@@ -21,6 +21,9 @@
 
 #include <chrono>
 #include <optional>
+#if defined(__linux__)
+#include <time.h>
+#endif
 #endif
 
 namespace Northrend {
@@ -57,6 +60,10 @@ public:
 		this->cpuTiming.reset();
 		this->frameTiming.reset();
 		this->previousTick.reset();
+#if defined(__linux__)
+		this->threadTiming.reset();
+		this->previousThreadTime.reset();
+#endif
 #endif
 	}
 
@@ -75,12 +82,31 @@ public:
 
 		if (this->previousTick) {
 			const double interval = std::chrono::duration<double, std::milli>(tickStart - *this->previousTick).count();
+
 			if (const auto summary = this->frameTiming.record(interval)) {
 				Timing::write("Frame interval", *summary);
 			}
 		}
 
 		this->previousTick = tickStart;
+#if defined(__linux__)
+		timespec cpu {};
+
+		if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &cpu) == 0) {
+			const auto elapsed = std::chrono::seconds(cpu.tv_sec) + std::chrono::nanoseconds(cpu.tv_nsec);
+
+			if (this->previousThreadTime) {
+				const double ms =
+					std::chrono::duration<double, std::milli>(elapsed - *this->previousThreadTime).count();
+
+				if (const auto summary = this->threadTiming.record(ms)) {
+					Timing::write("Main thread CPU", *summary);
+				}
+			}
+
+			this->previousThreadTime = elapsed;
+		}
+#endif
 #endif
 
 		this->assets.tick();
@@ -149,6 +175,10 @@ private:
 	Fps fps;
 
 #ifdef NORTHREND_GPU_PROFILING
+#if defined(__linux__)
+	Timing threadTiming;
+	std::optional<std::chrono::nanoseconds> previousThreadTime;
+#endif
 	Timing cpuTiming;
 	Timing frameTiming;
 	std::optional<std::chrono::steady_clock::time_point> previousTick;

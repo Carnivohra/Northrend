@@ -21,9 +21,11 @@ public:
 	[[nodiscard]] VkBuffer handle() const noexcept;
 	[[nodiscard]] VkDeviceSize size() const noexcept;
 	[[nodiscard]] void* map();
+
 	[[nodiscard]] void* mapped_data() const noexcept {
 		return this->mapped;
 	}
+
 	void write(std::span<const std::byte> data, VkDeviceSize offset = 0);
 
 private:

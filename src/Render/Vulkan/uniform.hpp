@@ -18,6 +18,7 @@ class VulkanDevice;
 
 class VulkanFrameUniform final {
 public:
+	static constexpr VkClearColorValue HorizonColor {.float32 = {0.28F, 0.39F, 0.49F, 1.0F}};
 	VulkanFrameUniform(VulkanDevice& device, VkExtent2D extent, VkSurfaceTransformFlagBitsKHR transform,
 		std::size_t imageCount);
 	~VulkanFrameUniform();
@@ -38,17 +39,23 @@ private:
 	VulkanDevice& device;
 	VkDescriptorSetLayout descriptorLayout = VK_NULL_HANDLE;
 	VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
+
 	struct Buffer {
 		std::unique_ptr<VulkanBuffer> buffer;
 		void* mapped = nullptr;
 		std::uint64_t uploadRevision = 0;
 	};
+
 	struct Data {
 		Matrix4 viewProjection;
 		std::array<float, 4> directionAmbient;
 		std::array<float, 4> colorIntensity;
+		std::array<float, 4> eye;
+		VkClearColorValue horizon = HorizonColor;
 	};
-	static_assert(offsetof(Data, directionAmbient) == 64 && offsetof(Data, colorIntensity) == 80 && sizeof(Data) == 96);
+
+	static_assert(offsetof(Data, directionAmbient) == 64 && offsetof(Data, colorIntensity) == 80 &&
+		offsetof(Data, eye) == 96 && offsetof(Data, horizon) == 112 && sizeof(Data) == 128);
 
 	std::vector<Buffer> buffers;
 	std::vector<VkDescriptorSet> descriptorSets;
