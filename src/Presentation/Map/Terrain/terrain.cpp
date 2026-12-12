@@ -303,7 +303,6 @@ void PresentationTerrain::update(const Camera& camera, const int width, const in
 			}
 
 			const float depth = this->clusterBounds[tile][c].nearest_depth(camera.position, forward);
-			// View-space depth is a lower bound for distance to every fragment in this box.
 			shading[c] = depth >= 4201.0F ? TerrainShading::horizon :
 				depth >= 1051.0F		  ? TerrainShading::baked :
 											TerrainShading::layered;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Math/vector.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -10,7 +11,6 @@
 
 namespace Northrend {
 
-// Texture names borrow the model bytes for the duration of mesh preparation.
 struct M2 final {
 	struct Vertex final {
 		Vector3 position;
@@ -34,4 +34,5 @@ struct M2 final {
 private:
 	void parse_version264(std::span<const std::byte> model, std::span<const std::byte> skin);
 };
+
 }

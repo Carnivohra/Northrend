@@ -23,7 +23,6 @@ AllowShortFunctionsOnASingleLine: Empty
 AllowShortIfStatementsOnASingleLine: Never
 AllowShortLoopsOnASingleLine: false
 
-# Keep the callee and the first arguments together on wrapped assignments.
 PenaltyBreakAssignment: 100
 PenaltyBreakBeforeFirstCallParameter: 100
 AllowAllArgumentsOnNextLine: false

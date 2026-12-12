@@ -30,7 +30,6 @@ public:
 		return std::span(this->visible).first(this->visibleCount);
 	}
 
-	// Doodad draws can be reused while the camera stays within this translation and rotation.
 	static constexpr float CameraTravel = 12.0F;
 	static constexpr float CameraAngle = 0.006F;
 	[[nodiscard]] static float camera_padding(const Vector3& minimum, const Vector3& maximum,

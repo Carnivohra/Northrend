@@ -130,7 +130,6 @@ private:
 
 		const ThreadDuration interval = std::chrono::duration_cast<ThreadDuration>(std::chrono::seconds(1)) / tickRate;
 
-		// A positive rate must remain paced at the clock resolution.
 		return interval > ThreadDuration::zero() ? interval : ThreadDuration(1);
 	}
 

@@ -9,8 +9,7 @@ layout(set = 0, binding = 1) uniform Settings {
 	uvec2 extent;
 	uint mipCount;
 	uint clusterCount;
-}
-settings;
+} settings;
 
 struct Bounds {
 	vec4 minimum;
@@ -68,7 +67,6 @@ void main() {
 		return;
 	}
 
-	// Do not carry a partial silhouette at the edge of an old view into a new one.
 	const vec2 guard = 2.0 / vec2(settings.extent);
 	const vec2 screenMinimum = minimum.xy * 0.5 + 0.5 - guard;
 	const vec2 screenMaximum = maximum.xy * 0.5 + 0.5 + guard;
@@ -92,7 +90,5 @@ void main() {
 		}
 	}
 
-	// Reverse-Z stores larger values closer to the camera. A small bias keeps
-	// touching geometry visible and avoids temporal flicker at silhouettes.
 	visibility[index] = maximum.z + max(0.000001, maximum.z * 0.02) >= occluder ? 1U : 0U;
 }

@@ -64,6 +64,7 @@ void SDL3Input::process(const SDL_Event& event, Input& input) noexcept {
 		input.mouse().scroll(event.wheel.x * direction, event.wheel.y * direction);
 		break;
 	}
+
 	case SDL_EVENT_WINDOW_FOCUS_LOST:
 		input.neutralize();
 		break;

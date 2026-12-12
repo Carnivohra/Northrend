@@ -9,8 +9,6 @@
 namespace Northrend {
 
 TerrainPayload::TerrainPayload(const Adt& adt, const bool highResolutionAlpha) : weightedAlpha(highResolutionAlpha) {
-	// Pack up to four masks in one RGBA slice. A chunk's weights remain adjacent,
-	// so both the native terrain shader and the preblend pass still use one filtered fetch.
 	std::array<unsigned, Adt::ChunkCount> used {};
 
 	for (unsigned masks = Adt::MaximumLayers - 1; masks != 0; --masks) {

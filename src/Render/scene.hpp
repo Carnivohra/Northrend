@@ -64,7 +64,6 @@ public:
 
 	ClusterOcclusion occlusion;
 
-	// Removing a depth writer can reveal other clusters even when its own bounds do not change.
 	void invalidate_occlusion() noexcept {
 		occlusion.clear();
 		++clustersRevision;

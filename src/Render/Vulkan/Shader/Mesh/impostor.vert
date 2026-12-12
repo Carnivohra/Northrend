@@ -18,7 +18,6 @@ void main() {
 	const vec3 origin = (transform * vec4(center, 1)).xyz;
 	const mat3 basis = mat3(transform);
 	const vec3 eye = normalize((frame.eye.xyz - origin) * basis);
-	// The atlas is sampled at 30-degree intervals. Reflections cover all quadrants.
 	const vec4 cosine = vec4(1.0, 0.866025404, 0.5, 0.0);
 	const vec2 xy = abs(eye.xy);
 	const int sector = xy.y <= xy.x * 0.267949192 ? 0 : xy.y <= xy.x ? 1 : xy.y <= xy.x * 3.732050808 ? 2 : 3;
@@ -39,8 +38,6 @@ void main() {
 	gl_Position = frame.viewProjection * vec4(world, 1.0);
 	planeDepth = gl_Position.zw;
 	depthDelta = (frame.viewProjection * vec4(depthAxis, 0.0)).zw;
-	// In reverse Z the front of the enclosing box is an upper bound on the depth
-	// reconstructed in the fragment shader. XY and W retain the original quad projection.
 	const float extent = 1.733 * length(depthAxis);
 	const vec2 centerDepth = (frame.viewProjection * vec4(origin, 1.0)).zw;
 	const mat4 rows = transpose(frame.viewProjection);

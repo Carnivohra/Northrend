@@ -23,10 +23,10 @@ constexpr std::size_t MipSizes = 84;
 
 TextureFormat pixel_format(unsigned encoding, unsigned compression) {
 	switch (encoding) {
-	case 1: // Indexed
-	case 3: // BGRA
+	case 1:
+	case 3:
 		return TextureFormat::bgra8Srgb;
-	case 2: // Block compressed
+	case 2:
 		switch (compression) {
 		case 0:
 			return TextureFormat::bc1Srgb;

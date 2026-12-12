@@ -21,7 +21,6 @@ VulkanMesh::VulkanMesh(VulkanMeshArena& arena, const MeshData& data) :
 	std::vector<VulkanTransferSegment> segments;
 	segments.reserve(sourceLevels.size() + 1);
 
-	// The full-resolution sections stay contiguous so adjacent draws can be merged.
 	VkDeviceSize baseSize = 0;
 	std::size_t baseSegments = 0;
 
@@ -35,7 +34,6 @@ VulkanMesh::VulkanMesh(VulkanMeshArena& arena, const MeshData& data) :
 				continue;
 			}
 
-			// Preserved material sections often reference their original indices at every LOD.
 			for (auto prior = index - lod; prior < index; ++prior) {
 				if (sourceLevels[prior].indices.data() == level.indices.data() &&
 					sourceLevels[prior].indices.size() == level.indices.size()) {
@@ -100,7 +98,6 @@ VulkanMesh::VulkanMesh(VulkanMeshArena& arena, const MeshData& data) :
 	}
 
 	try {
-		// Copy the vertex segment into the reserved trailing slot. Skip any shared prefix during upload.
 		segments.push_back({.data = vertices, .offset = 0});
 		this->arena.upload(this->allocation, privateSize, std::span(segments).subspan(sharedSize ? baseSegments : 0));
 	} catch (...) {

@@ -10,12 +10,11 @@ layout(set = 1, binding = 0) uniform sampler2D textures[64];
 
 layout(push_constant) uniform Material {
 	uint shader;
-	uint blendMode; // The pipeline specializes this field.
+	uint blendMode;
 	uint flags;
 	uint textureCount;
 	uint indexedTextures;
-}
-material;
+} material;
 
 layout(location = 0) in vec2 objectCoordinates;
 layout(location = 1) in vec3 worldNormal;
@@ -52,7 +51,6 @@ void main() {
 	const float fade = horizonFade(length(eyeOffset));
 	vec3 target = frame.horizon.rgb;
 
-	// Fade effects toward the neutral color of their framebuffer blend operation.
 	if (blendMode == 3 || blendMode == 6 || blendMode == 7 || blendMode == 10) {
 		target = vec3(0.0);
 	} else if (blendMode == 4 || blendMode == 5) {

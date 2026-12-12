@@ -34,7 +34,6 @@ void MapVisibility::add(const std::size_t tile, const Vector3& minimum, const Ve
 void MapVisibility::remove(const std::size_t tile) noexcept {
 	auto& entry = this->tiles[tile];
 
-	// Keep a conservative box until the final owner leaves, including owners from adjacent ADTs.
 	if (--entry.references == 0) {
 		const auto moved = this->active[--this->activeCount];
 		this->active[entry.position] = moved;
@@ -69,7 +68,6 @@ void MapVisibility::update(const Camera& camera, const int width, const int heig
 	for (const auto tile : std::span(this->active).first(this->activeCount)) {
 		auto& entry = this->tiles[tile];
 		const auto& [lo, hi] = entry.bounds;
-		// Expand the box, so an accepted plane is safe for exact terrain/WMO tests as well as cached M2 draws.
 		const float pad = camera_padding(lo, hi, camera.position);
 		entry.planes = this->view->intersecting_planes({lo.x - pad, lo.y - pad, lo.z - pad},
 			{hi.x + pad, hi.y + pad, hi.z + pad});

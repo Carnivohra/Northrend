@@ -74,7 +74,6 @@ VulkanFrameUniform::~VulkanFrameUniform() {
 const Matrix4& VulkanFrameUniform::update(std::size_t imageIndex, const RenderFrame& frame) {
 	if (!this->initialized || frame.cameraRevision != this->cameraRevision) {
 		Matrix4 projection = frame.camera.projection(this->aspect);
-		// Vulkan framebuffer coordinates use the opposite vertical direction.
 		projection.values[5] *= -1.0F;
 
 		if (this->rotateProjection) {

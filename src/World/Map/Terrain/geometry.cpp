@@ -13,8 +13,6 @@ static_assert(TerrainGeometry::VertexCount - 1 <= std::numeric_limits<std::uint1
 
 namespace {
 
-// A chunk consists of two binary triangle trees. The midpoint shared by a diamond
-// must make the same split on both sides. At full depth the leaves are the ADT triangles.
 struct Triangle {
 	int a, b, apex;
 };
@@ -34,7 +32,7 @@ constexpr auto ChunkTree = [] {
 	return tree;
 }();
 
-constexpr int ChunkSide = 16; // Half-cell grid, including the center of each ADT cell.
+constexpr int ChunkSide = 16;
 constexpr int ClusterSide = TerrainGeometry::ClusterSize * ChunkSide + 1;
 constexpr auto GridOffsets = [] {
 	std::array<int, 145> result {};
@@ -48,8 +46,6 @@ constexpr auto GridOffsets = [] {
 	return result;
 }();
 
-// Each original ADT triangle lies inside one of the binary-tree faces. The maximum
-// displacement from that face occurs at an original vertex, including on its edges.
 struct HeightProbe {
 	std::uint8_t vertex;
 	float b, c;
@@ -108,8 +104,6 @@ void append_cluster_detail(std::span<std::vector<std::uint16_t>*> output, std::s
 		}
 	}
 
-	// The two sides of each interior edge share an error. Process a full depth
-	// across the cluster before propagating those errors to the parent diamonds.
 	for (int end = 254; end > 0;) {
 		const int first = (end - 2) / 2;
 
@@ -296,7 +290,6 @@ void TerrainGeometry::append_vertices(const Adt& adt, const std::size_t chunkX, 
 
 	const std::size_t firstVertex = (chunkY * Adt::Size + chunkX) * VerticesPerChunk;
 	auto& bounds = this->clusterBounds[(chunkY / ClusterSize) * ClustersPerAxis + chunkX / ClusterSize];
-	// ADT rows alternate nine corner vertices and eight cell centers.
 	constexpr auto rowStride = CellsPerChunk * 2 + 1;
 
 	for (std::size_t vertex = 0; vertex < VerticesPerChunk; ++vertex) {

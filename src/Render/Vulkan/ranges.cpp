@@ -26,7 +26,6 @@ std::optional<VkDeviceSize> VulkanFreeRanges::allocate(VkDeviceSize size, VkDevi
 
 		if (padding != 0) {
 			if (end < it->end) {
-				// Insert before changing the prefix so a failed allocation leaves the range intact.
 				it = std::prev(this->ranges.insert(std::next(it), {end, it->end}));
 			}
 
@@ -51,7 +50,6 @@ void VulkanFreeRanges::release(VkDeviceSize offset, VkDeviceSize size) noexcept 
 		try {
 			this->ranges.insert(first, {offset, end});
 		} catch (...) {
-			// A destructor can leave a range reserved if bookkeeping runs out of memory.
 		}
 
 		return;

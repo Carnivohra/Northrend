@@ -111,4 +111,5 @@ private:
 	std::uint64_t occlusionVersion = 0;
 	bool dirty = true;
 };
+
 }

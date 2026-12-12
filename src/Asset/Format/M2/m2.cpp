@@ -1,4 +1,5 @@
 #include "Asset/Format/M2/m2.hpp"
+
 #include "Asset/bytes.hpp"
 
 namespace Northrend {
@@ -15,4 +16,5 @@ M2::M2(const std::span<const std::byte> model, const std::span<const std::byte> 
 		throw std::runtime_error("Unsupported M2 version");
 	}
 }
+
 }

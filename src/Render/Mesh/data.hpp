@@ -21,7 +21,6 @@ public:
 	[[nodiscard]] std::size_t section_count() const noexcept;
 	[[nodiscard]] std::size_t level_count() const noexcept;
 
-	// Full-resolution sections with identical topology may share indices across meshes.
 	[[nodiscard]] bool reusable_indices() const noexcept {
 		return this->reusableIndices;
 	}

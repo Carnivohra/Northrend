@@ -182,17 +182,21 @@ function(northrend_resolve_android_sdk result_root result_manager result_package
   file(MAKE_DIRECTORY "${sdk_root}")
 
   set(package_lines)
+
   if(NOT IS_DIRECTORY "${sdk_root}/platform-tools")
     string(APPEND package_lines "platform-tools\n")
   endif()
+
   if(NOT IS_DIRECTORY "${sdk_root}/platforms/android-${SDK_COMPILE_SDK}")
     string(APPEND package_lines
       "platforms;android-${SDK_COMPILE_SDK}\n")
   endif()
+
   if(NOT IS_DIRECTORY "${sdk_root}/build-tools/${SDK_BUILD_TOOLS}")
     string(APPEND package_lines
       "build-tools;${SDK_BUILD_TOOLS}\n")
   endif()
+
   if(NOT IS_DIRECTORY "${sdk_root}/ndk/${SDK_NDK_VERSION}")
     string(APPEND package_lines
       "ndk;${SDK_NDK_VERSION}\n")
@@ -229,6 +233,7 @@ endfunction()
 function(northrend_download_gradle_file source destination hash)
   if(EXISTS "${destination}")
     file(SHA256 "${destination}" existing_hash)
+
     if(existing_hash STREQUAL hash)
       return()
     endif()
@@ -246,6 +251,7 @@ function(northrend_download_gradle_file source destination hash)
 
   list(GET download_status 0 download_result)
   list(GET download_status 1 download_error)
+
   if(NOT download_result EQUAL 0)
     message(FATAL_ERROR "Failed to download Gradle ${source}: ${download_error}")
   endif()
@@ -346,6 +352,7 @@ function(northrend_configure_android_game)
   FetchContent_MakeAvailable(SDL3)
 
   set(sdl_java "${sdl3_SOURCE_DIR}/android-project/app/src/main/java")
+
   if(NOT EXISTS "${sdl_java}/org/libsdl/app/SDLActivity.java")
     message(FATAL_ERROR "SDL Android Java sources are missing: ${sdl_java}")
   endif()
@@ -467,6 +474,7 @@ function(northrend_configure_android_game)
   set(result "${CMAKE_BINARY_DIR}/${ANDROID_GAME_TARGET}.apk")
 
   set(install_sdk)
+
   if(sdk_package_file)
     set(install_sdk
       COMMAND

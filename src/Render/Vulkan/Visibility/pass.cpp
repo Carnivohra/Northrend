@@ -41,8 +41,6 @@ VulkanVisibilityPass::~VulkanVisibilityPass() {
 }
 
 void VulkanVisibilityPass::collect(const std::uint64_t completedSerial, const RenderFrame& frame) {
-	// All earlier submissions on this queue have completed as well. Use the freshest
-	// valid readback, independently of which swapchain image was just acquired.
 	Slot* latest = nullptr;
 
 	for (auto& candidate : this->slots) {
@@ -76,8 +74,6 @@ void VulkanVisibilityPass::collect(const std::uint64_t completedSerial, const Re
 		slot.clusterCount != frame.clusters.size() || !ClusterOcclusion::compatible(slot.camera, frame.camera)) {
 		frame.occlusion.clear();
 		this->reset_visibility(frame.instances.size(), frame.clustersRevision);
-		// Probe periodically during streaming and fast motion instead of rebuilding
-		// a depth pyramid every frame for results we cannot safely apply.
 		this->nextProbe = std::chrono::steady_clock::now() + ProbeInterval;
 		return;
 	}

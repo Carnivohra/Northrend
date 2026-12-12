@@ -55,8 +55,6 @@ void VulkanDrawBatch::release() noexcept {
 bool VulkanDrawBatch::update(const std::size_t imageIndex, const RenderFrame& frame, const VulkanMeshStore& meshes,
 	const VulkanMaterialStore& materials, const std::span<const std::uint8_t> occlusionVisibility,
 	const std::uint64_t occlusionRevision) {
-	// Adding an unrelated material or mesh cannot invalidate a recorded draw. A reused
-	// handle receives a newer revision even when it points into the same arena page.
 	const auto dependencies = [&](Dependencies& cache, std::uint64_t revision, const auto&... lists) {
 		const InstanceKey source {revision, meshes.revision(), materials.revision()};
 
@@ -229,7 +227,6 @@ void VulkanDrawBatch::prepare_instances(const RenderFrame& frame, const VulkanMe
 				auto& head = batch.instances[first];
 				std::size_t end = first + 1;
 
-				// Adjacent identical draws can share one instanced draw in their existing order.
 				while (end < batch.instances.size()) {
 					const auto& next = batch.instances[end].draw;
 
@@ -351,7 +348,6 @@ void VulkanDrawBatch::upload(std::unique_ptr<VulkanBuffer>& buffer, std::span<co
 			VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, true);
 	}
 
-	// The acquired image's fence has completed, and queue submission makes coherent host writes visible.
 	if (void* mapped = buffer->mapped_data()) {
 		std::memcpy(static_cast<std::byte*>(mapped) + offset, bytes.data(), bytes.size());
 		return;
@@ -622,7 +618,6 @@ void VulkanDrawBatch::sort_instances(std::vector<VulkanInstanceDraw>& instances)
 			draw.indexCount);
 	};
 	std::stable_sort(instances.begin(), instances.end(), [&](const auto& left, const auto& right) {
-		// Blended instances retain their original order after the opaque draws.
 		if (left.blendMode >= 2 || right.blendMode >= 2) {
 			return left.blendMode < 2;
 		}
@@ -674,7 +669,6 @@ void VulkanDrawBatch::build_instances(const std::vector<VulkanInstanceDraw>& ins
 			continue;
 		}
 
-		// Two adjacent opaque ranges with the same placement produce the same ordered triangle list as one draw.
 		if (head.blendMode < 2 && draw.instanceCount == 1 && !draws.empty()) {
 			auto& previous = draws.back();
 
@@ -762,4 +756,5 @@ void VulkanDrawBatch::draw_transformed_group(const VkCommandBuffer commandBuffer
 			draw.firstInstance);
 	}
 }
+
 }

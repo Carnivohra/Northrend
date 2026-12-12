@@ -39,7 +39,6 @@ PresentationDoodads::Model::Model(const PresentationMapObjectResource& resource)
 		sphereScale = 2.0F * asset.impostor->radius / extent;
 	}
 
-	// Even an exactly planar simplification keeps its original mesh for close views.
 	constexpr std::array minimumErrors {0.005F, 0.0125F, 0.09375F};
 	static_assert(minimumErrors.size() == MapObjectGeometry::DoodadLevels - 1);
 
@@ -80,7 +79,6 @@ void PresentationDoodads::add(const PresentationMapObjectResource& resource, con
 	const auto [lo, hi] = PresentationMapObjectInstance::transform_bounds(transform, bounds.minimum, bounds.maximum);
 	const float x = hi.x - lo.x, y = hi.y - lo.y, z = hi.z - lo.z;
 	const Vector3 center {lo.x + x * 0.5F, lo.y + y * 0.5F, lo.z + z * 0.5F};
-	// meshoptimizer normalizes error by the longest local axis of the simplified geometry.
 	const float lodExtent = std::abs(placement.scale) *
 		std::max(
 			{bounds.maximum.x - bounds.minimum.x, bounds.maximum.y - bounds.minimum.y,
@@ -266,7 +264,6 @@ void PresentationDoodads::update(RenderInstanceGroups& output, const MapVisibili
 					}
 				}
 
-				// Allow a 20% margin when retaining a coarser mesh to avoid toggling at the boundary.
 				const auto previous = p.level;
 				p.level = 0;
 
@@ -373,13 +370,8 @@ void PresentationDoodads::build_blended(RenderInstanceGroups& output, const Came
 		return;
 	}
 
-	// Project rays onto one plane through the middle of the visible depth range. Rotating
-	// the view cannot change which objects share a ray. Translating its origin by T
-	// moves the equivalent point in the old view by T * (depth - plane) / (plane - T.z).
-	// Inflate each box by a bound on that displacement throughout the camera cache.
 	const float travel = MapVisibility::CameraTravel;
 	const float plane = std::max(2.0F * travel, transparent[transparent.size() / 2].depth);
-	// One edge per distinct predecessor is sufficient even when two boxes cover many tiles.
 	constexpr int columns = 96, rows = 54;
 	std::array<std::size_t, columns * rows> lastObject;
 	lastObject.fill(NoNode);
@@ -481,8 +473,6 @@ void PresentationDoodads::build_blended(RenderInstanceGroups& output, const Came
 		auto& ready = readyInstances[group];
 		const auto& item = transparent[ready.front()];
 		const auto first = static_cast<std::uint32_t>(output.transforms.size());
-		// In a multi-pass draw all instances complete pass one before pass two.
-		// Only mutually independent objects may enter that batch together.
 		const auto limit = item.model->blended.size() == 1 ? NoNode : ready.size();
 		std::size_t count = 0;
 

@@ -7,8 +7,7 @@ layout(r32f, set = 0, binding = 1) uniform writeonly image2D destinationDepth;
 
 layout(push_constant) uniform Settings {
 	ivec2 sourceExtent;
-}
-settings;
+} settings;
 
 void main() {
 	const ivec2 destination = ivec2(gl_GlobalInvocationID.xy);
@@ -21,7 +20,6 @@ void main() {
 	const ivec2 maximum = settings.sourceExtent - 1;
 	float depth = 1.0;
 
-	// Odd-sized levels overlap by one source texel in normalized coordinates.
 	const ivec2 footprint = min(settings.sourceExtent, 2 + (settings.sourceExtent & 1));
 
 	for (int y = 0; y < footprint.y; ++y) {

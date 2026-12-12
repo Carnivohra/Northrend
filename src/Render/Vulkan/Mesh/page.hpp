@@ -20,7 +20,6 @@ public:
 	[[nodiscard]] std::optional<VkDeviceSize> allocate(VkDeviceSize size) noexcept;
 	void release(VkDeviceSize offset, VkDeviceSize size) noexcept;
 
-	// Immutable for the lifetime of this page, independent of individual mesh allocations.
 	std::optional<VkDeviceSize> sharedIndices;
 	[[nodiscard]] VkBuffer handle() const noexcept;
 

@@ -10,7 +10,6 @@
 
 namespace Northrend {
 
-// Mip descriptors are copied. The caller owns the pixel bytes.
 class TextureData final {
 public:
 	using Pixel = std::array<std::uint8_t, 4>;

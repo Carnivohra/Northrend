@@ -31,7 +31,6 @@ MapObjectAsset::MapObjectAsset(const Wmo& root, const std::span<const WmoGroup> 
 
 MapObjectAsset::MapObjectAsset(M2&& model, bool simplify, bool preserveBranches) :
 	modelGeometry(model, simplify, preserveBranches) {
-	// M2 material IDs and renderer blend IDs differ for additive and modulated passes.
 	constexpr std::array<std::uint32_t, 7> blendModes {0, 1, 2, 10, 3, 4, 5};
 	this->modelMaterials.reserve(model.batches.size());
 
@@ -52,4 +51,5 @@ const MapObjectGeometry& MapObjectAsset::geometry() const noexcept {
 std::span<const MapObjectMaterial> MapObjectAsset::materials() const noexcept {
 	return this->modelMaterials;
 }
+
 }

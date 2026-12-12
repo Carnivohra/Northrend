@@ -7,7 +7,6 @@
 
 namespace Northrend {
 
-// Sorted, disjoint, half-open byte ranges within one Vulkan allocation.
 class VulkanFreeRanges final {
 public:
 	VulkanFreeRanges() = default;

@@ -130,8 +130,14 @@ if(NORTHREND_GPU_PROFILING)
       NORTHREND_GPU_PROFILING)
 endif()
 
-northrend_embed_spirv(Render/Vulkan/Shader/Mesh/impostor-vertex.spv ImpostorVertex Mesh/impostor-vertex)
-northrend_embed_spirv(Render/Vulkan/Shader/Mesh/impostor-fragment.spv ImpostorFragment Mesh/impostor-fragment)
+northrend_embed_spirv(
+  Render/Vulkan/Shader/Mesh/impostor-vertex.spv
+  ImpostorVertex
+  Mesh/impostor-vertex)
+northrend_embed_spirv(
+  Render/Vulkan/Shader/Mesh/impostor-fragment.spv
+  ImpostorFragment
+  Mesh/impostor-fragment)
 northrend_embed_spirv(
   Render/Vulkan/Shader/Visibility/cluster.spv
   ClusterVisibility

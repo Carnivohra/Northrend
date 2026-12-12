@@ -41,11 +41,9 @@ public:
 			this->assets.start();
 			this->simulation.start();
 		} catch (...) {
-			// Roll back before the backend releases the window.
 			try {
 				this->stopped();
 			} catch (...) {
-				// Preserve the original startup failure.
 			}
 
 			throw;

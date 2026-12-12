@@ -4,7 +4,6 @@
 
 namespace Northrend {
 
-// Values follow the USB HID keyboard usage IDs used by SDL scancodes.
 enum class Key : std::uint16_t {
 	unknown = 0,
 	a = 4,

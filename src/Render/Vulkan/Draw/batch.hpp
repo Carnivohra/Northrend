@@ -151,7 +151,6 @@ private:
 
 	VulkanDevice& device;
 	std::vector<ImageBuffers> images;
-	// Within a mesh page, 16-bit indices precede 32-bit indices in submission order.
 	std::vector<std::array<IndexBatch, 2>> pages;
 	std::vector<VkDrawIndexedIndirectCommand> worldRanges;
 	std::vector<Matrix4> transforms;

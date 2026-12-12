@@ -7,7 +7,6 @@
 namespace Northrend {
 
 struct InstancedSection final {
-	// Sorted after native cutouts, keeping all depth-writing impostor draws together.
 	static constexpr std::uint32_t ImpostorPipeline = 4;
 	MeshHandle mesh;
 	MaterialHandle material;

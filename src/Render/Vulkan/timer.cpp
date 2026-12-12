@@ -128,7 +128,6 @@ std::optional<Timing::Summary> VulkanGpuTimer::collect(const std::size_t imageIn
 		return static_cast<double>((timestamps[last] - timestamps[first]) & this->timestampMask) *
 			this->timestampPeriod / 1'000'000.0;
 	};
-	// One interval per consecutive pair of boundaries, in command submission order.
 	constexpr std::array names {
 		"GPU terrain", "GPU M2 opaque", "GPU M2 alpha test", "GPU WMO", "GPU M2 blended", "GPU frame tail"
 	};

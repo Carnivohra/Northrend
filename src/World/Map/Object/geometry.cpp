@@ -146,7 +146,6 @@ MapObjectGeometry::MapObjectGeometry(const Wmo& root, const std::span<const WmoG
 
 namespace {
 
-// Slots belong to vertices. If two materials share vertices, leave the conflicting draw separate.
 std::size_t collect_palette(const auto& compatible, const std::span<const MapObjectSection> sections,
 	const std::span<const std::uint16_t> indices, std::span<std::int8_t> slots, std::vector<std::uint32_t>& palette) {
 	palette.clear();
@@ -263,7 +262,6 @@ void MapObjectGeometry::prepare_sections(const Wmo& root, const std::span<const 
 				section.material = std::numeric_limits<std::uint32_t>::max();
 			}
 
-			// Simplify the original material ranges independently to preserve their boundaries and LOD error.
 			distant.clear();
 			bool simplified = false;
 
@@ -362,8 +360,6 @@ MapObjectGeometry::MapObjectGeometry(M2& model, bool simplify, bool preserveBran
 		for (std::size_t lod = 0; lod < ranges.size(); ++lod) {
 			auto& range = ranges[lod];
 			range = {batch.firstIndex, batch.indexCount};
-			// Only interior vertices of alpha-tested cards may collapse. Locking their borders
-			// keeps disconnected leaves, silhouettes and UV seams in every mesh level.
 			constexpr std::array<unsigned, 3> Reduction {6, 32, 96};
 			constexpr std::array<float, 3> ErrorLimit {0.035F, 0.16F, 0.25F};
 			const bool last = lod + 1 == ranges.size();

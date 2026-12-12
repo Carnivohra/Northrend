@@ -13,6 +13,7 @@ else()
   set(SDL_SHARED OFF)
   set(SDL_STATIC ON)
 endif()
+
 set(SDL_TEST_LIBRARY OFF)
 set(SDL_TESTS OFF)
 set(SDL_EXAMPLES OFF)

@@ -104,8 +104,6 @@ unsigned texel_alpha(TextureFormat format, std::span<const std::byte> bytes, std
 	return code == 6 ? 0 : 255;
 }
 
-// Estimate the area surviving a linearly filtered alpha test. Small mips are
-// measured exhaustively and large levels use a bounded, stratified sample.
 float cutout_coverage(const TextureData& data, std::size_t level) {
 	const auto width = data.mip_width(level), height = data.mip_height(level);
 	const auto nx = std::min(width, 32U), ny = std::min(height, 32U);

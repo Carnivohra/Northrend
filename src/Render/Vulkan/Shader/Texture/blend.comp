@@ -25,8 +25,7 @@ layout(std430, set = 0, binding = 3) readonly buffer CellData {
 layout(push_constant) uniform Settings {
 	uvec3 grid;
 	float textureScale;
-}
-settings;
+} settings;
 
 vec3 sampleTexture(const uint index, const vec2 coordinates) {
 	const ivec2 extent = textureSize(textures[nonuniformEXT(index)], 0);

@@ -37,7 +37,6 @@ class PresentationMapObjectTile final {
 public:
 	std::size_t preparedCount = 0;
 	void load(std::span<const MapObjectPlacement> placements, ResidentMapObjects& residents);
-	// unordered_map nodes stay at the same address across rehashes.
 	std::vector<ResidentMapObjects::value_type*> placements;
 };
 

@@ -37,4 +37,5 @@ void PresentationMapObjectTile::load(const std::span<const MapObjectPlacement> p
 		throw;
 	}
 }
+
 }

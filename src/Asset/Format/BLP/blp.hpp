@@ -14,7 +14,6 @@ public:
 
 	explicit Blp(std::shared_ptr<const AssetData> data);
 
-	// The mip bytes belong to this BLP.
 	[[nodiscard]] const TextureData& texture() const& noexcept;
 	const TextureData& texture() const&& = delete;
 

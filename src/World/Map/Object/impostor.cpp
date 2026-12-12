@@ -164,7 +164,6 @@ void resolve_view(ObjectImpostor& atlas, unsigned origin, const std::array<Sampl
 			const auto at = origin + y * ObjectImpostor::Width + x;
 			atlas.color[at] = {srgb(rgb.b), srgb(rgb.g), srgb(rgb.r), byte(coverage)};
 			const auto n = normal / std::max(0.0001F, glm::length(normal));
-			// Octahedral normals leave a channel for independently lit material layers.
 			glm::vec2 oct = glm::vec2(n) / std::max(0.0001F, std::abs(n.x) + std::abs(n.y) + std::abs(n.z));
 
 			if (n.z < 0) {
@@ -216,7 +215,6 @@ ObjectImpostor::ObjectImpostor(const MapObjectAsset& asset, std::span<const Asse
 		return;
 	}
 
-	// Leave room for the bilinear footprint around each view in the atlas.
 	radius *= float(Tile) / (Tile - 2);
 	std::vector<Source> sources;
 	sources.reserve(requests.size());
@@ -274,7 +272,6 @@ ObjectImpostor::ObjectImpostor(const MapObjectAsset& asset, std::span<const Asse
 			}
 
 			if (std::ranges::none_of(samples, [](const Sample& sample) { return sample.z > -2.0F; })) {
-				// Keep the native model if the atlas resolution loses an entire view.
 				radius = 0;
 				return;
 			}
@@ -283,4 +280,5 @@ ObjectImpostor::ObjectImpostor(const MapObjectAsset& asset, std::span<const Asse
 		}
 	}
 }
+
 }

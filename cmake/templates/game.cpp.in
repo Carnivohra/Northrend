@@ -7,5 +7,5 @@ extern "C" int SDL_main(int, char**) {
 #else
 int main() {
 #endif
-    return Northrend::launch<@NORTHREND_GAME_APPLICATION@>();
+	return Northrend::launch<@NORTHREND_GAME_APPLICATION@>();
 }

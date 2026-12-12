@@ -20,7 +20,7 @@ Blp::Image Blp::decode(std::shared_ptr<const AssetData> data) {
 	}
 
 	switch (read_little_endian<std::uint32_t>(data->bytes(), 0, "BLP data is truncated")) {
-	case 0x32504C42: // BLP2
+	case 0x32504C42:
 		return decode_version2(std::move(data));
 	default:
 		throw std::runtime_error("Unsupported BLP format");

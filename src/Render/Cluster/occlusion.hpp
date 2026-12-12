@@ -9,7 +9,6 @@
 
 namespace Northrend {
 
-// Full entity IDs include the generation, so a streamed replacement never inherits a hidden result.
 class ClusterOcclusion final {
 public:
 	static bool compatible(const Camera& a, const Camera& b) noexcept {
@@ -65,4 +64,5 @@ private:
 	std::uint64_t revision = 0;
 	std::vector<std::uint64_t> hidden;
 };
+
 }

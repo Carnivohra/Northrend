@@ -153,8 +153,6 @@ void VulkanCommandContext::record(std::size_t imageIndex, const RenderFrame& ren
 		.pClearValues = clearValues.data()
 	};
 
-	// Each swapchain image owns its secondaries and its fence has completed before recording.
-	// A change to terrain visibility can reuse thousands of unchanged object draws.
 	const auto passes = std::span(this->secondary).subspan(imageIndex * PassCount, PassCount);
 	const VkCommandBufferInheritanceInfo inheritance {
 		.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO,

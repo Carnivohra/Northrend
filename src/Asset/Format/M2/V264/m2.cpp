@@ -1,5 +1,7 @@
 #include "Asset/Format/M2/m2.hpp"
+
 #include "Asset/bytes.hpp"
+
 #include <cmath>
 
 namespace Northrend {
@@ -108,4 +110,5 @@ void M2::parse_version264(const Bytes model, const Bytes skin) {
 		}
 	}
 }
+
 }
