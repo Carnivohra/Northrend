@@ -1,12 +1,10 @@
 #include "Asset/Format/WMO/group.hpp"
 
 #include "Asset/bytes.hpp"
-#include "Asset/Chunk/id.hpp"
 #include "Asset/Chunk/reader.hpp"
 #include "Asset/data.hpp"
 
 #include <bit>
-#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>

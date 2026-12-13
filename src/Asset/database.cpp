@@ -83,8 +83,7 @@ const DbcTable* DatabaseStore::find_file(const std::string_view name) const {
 
 	for (const auto& [path, table] : this->tables) {
 		const std::size_t separator = path.find_last_of('/');
-		const std::string_view current(path.data() + (separator == std::string::npos ? 0 : separator + 1),
-			path.size() - (separator == std::string::npos ? 0 : separator + 1));
+		const auto current = std::string_view(path).substr(separator == std::string::npos ? 0 : separator + 1);
 
 		if (current != filename) {
 			continue;

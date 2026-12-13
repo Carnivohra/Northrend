@@ -12,10 +12,6 @@ SimulationRuntime::SimulationRuntime(PresentationExchange& presentationExchange,
 	ThreadPool& threadPool) noexcept :
 	presentationExchange(presentationExchange), loader(assets, threadPool, this->exchange) {}
 
-SimulationRuntime::~SimulationRuntime() {
-	this->stop_without_rethrow();
-}
-
 void SimulationRuntime::start() {
 	this->runner.emplace(Simulation {this->presentationExchange, this->exchange}, TickRate);
 }
@@ -59,19 +55,6 @@ void SimulationRuntime::stop() {
 	}
 
 	this->runner.reset();
-	this->loader.stop();
-}
-
-void SimulationRuntime::stop_without_rethrow() noexcept {
-	if (this->runner) {
-		try {
-			this->runner->stop();
-		} catch (...) {
-		}
-
-		this->runner.reset();
-	}
-
 	this->loader.stop();
 }
 

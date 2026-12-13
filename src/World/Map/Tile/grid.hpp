@@ -4,6 +4,7 @@
 #include "World/Map/Tile/request.hpp"
 
 #include <array>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -50,11 +51,15 @@ private:
 		return static_cast<std::uint16_t>(y * Size + x);
 	}
 
-	void enqueue(std::size_t x, std::size_t y, std::size_t distance) noexcept;
+	struct PendingTile {
+		std::uint8_t distance;
+		std::uint16_t tile;
+
+		auto operator<=>(const PendingTile&) const = default;
+	};
 
 	std::array<TileState, TileCount> states {};
-	std::array<std::uint16_t, TileCount> requests {};
-	std::array<std::uint8_t, TileCount> requestDistances {};
+	std::array<PendingTile, TileCount> requests {};
 	std::array<std::shared_ptr<const MapTile>, TileCount> tiles;
 	std::shared_ptr<const MapLayout> mapLayout;
 	std::size_t requestPosition = 0;

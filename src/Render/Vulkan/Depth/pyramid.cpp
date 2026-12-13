@@ -1,5 +1,6 @@
 #include "Render/Vulkan/Depth/pyramid.hpp"
 
+#include "Render/Vulkan/descriptor.hpp"
 #include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/Shader/module.hpp"
 #include "Render/Vulkan/Shader/Depth/pyramid.hpp"
@@ -372,30 +373,8 @@ void VulkanDepthPyramid::create_descriptors(const std::span<const VkImageView> d
 			};
 			const VkDescriptorSet descriptor = this->descriptors[imageIndex * this->mipCount + mip];
 			const std::array<VkWriteDescriptorSet, 2> writes {
-				VkWriteDescriptorSet {
-					.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-					.pNext = nullptr,
-					.dstSet = descriptor,
-					.dstBinding = 0,
-					.dstArrayElement = 0,
-					.descriptorCount = 1,
-					.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-					.pImageInfo = &source,
-					.pBufferInfo = nullptr,
-					.pTexelBufferView = nullptr
-				},
-				VkWriteDescriptorSet {
-					.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-					.pNext = nullptr,
-					.dstSet = descriptor,
-					.dstBinding = 1,
-					.dstArrayElement = 0,
-					.descriptorCount = 1,
-					.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
-					.pImageInfo = &destination,
-					.pBufferInfo = nullptr,
-					.pTexelBufferView = nullptr
-				}
+				image_descriptor_write(descriptor, 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &source),
+				image_descriptor_write(descriptor, 1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, &destination)
 			};
 			vkUpdateDescriptorSets(this->device.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0,
 				nullptr);

@@ -1,14 +1,10 @@
 #include "Asset/Format/ADT/adt.hpp"
 
 #include "Asset/bytes.hpp"
-#include "Asset/Chunk/id.hpp"
 #include "Asset/Chunk/reader.hpp"
 
 #include <algorithm>
 #include <bit>
-#include <bitset>
-#include <cmath>
-#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>

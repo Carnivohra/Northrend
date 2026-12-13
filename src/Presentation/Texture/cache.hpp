@@ -6,9 +6,8 @@
 
 #include <cstddef>
 #include <functional>
-#include <string_view>
-#include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -37,13 +36,6 @@ public:
 	[[nodiscard]] bool ready(const AssetId& asset) const;
 
 private:
-	void remove_pending(const PresentationTextureEntry& entry) noexcept;
-
-	static constexpr std::size_t UploadsPerFrame = 4;
-
-	AssetSystem& assets;
-	TextureHandleAllocator handles;
-
 	struct PathHash {
 		using is_transparent = void;
 
@@ -52,8 +44,16 @@ private:
 		}
 	};
 
-	std::unordered_map<std::string, std::unique_ptr<PresentationTextureEntry>, PathHash, std::equal_to<>> entries;
-	std::vector<PresentationTextureEntry*> pending;
+	using Entries = std::unordered_map<std::string, PresentationTextureEntry, PathHash, std::equal_to<>>;
+
+	void remove_pending(const Entries::value_type& entry) noexcept;
+
+	static constexpr std::size_t UploadsPerFrame = 4;
+
+	AssetSystem& assets;
+	TextureHandleAllocator handles;
+	Entries entries;
+	std::vector<Entries::value_type*> pending;
 };
 
 }

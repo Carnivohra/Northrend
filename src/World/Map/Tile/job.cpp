@@ -44,18 +44,7 @@ std::optional<TileResult> TileJob::finish() {
 }
 
 void TileJob::stop() noexcept {
-	if (!this->work) {
-		return;
-	}
-
-	this->work->cancel();
-
-	try {
-		this->work->wait();
-	} catch (...) {
-	}
-
-	this->work.reset();
+	stop_work(this->work);
 	this->tileResult.reset();
 }
 

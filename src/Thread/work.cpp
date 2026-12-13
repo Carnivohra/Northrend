@@ -12,7 +12,7 @@ void Work::cancel() noexcept {
 	{
 		const std::scoped_lock lock(this->mutex);
 
-		if (this->status == Status::complete || this->status == Status::failed || this->status == Status::cancelled) {
+		if (this->status == Status::finished) {
 			return;
 		}
 
@@ -30,7 +30,7 @@ void Work::cancel() noexcept {
 
 	{
 		const std::scoped_lock lock(this->mutex);
-		this->status = Status::cancelled;
+		this->status = Status::finished;
 	}
 
 	this->wake.notify_all();
@@ -38,14 +38,12 @@ void Work::cancel() noexcept {
 
 bool Work::ready() const noexcept {
 	const std::scoped_lock lock(this->mutex);
-	return this->status == Status::complete || this->status == Status::failed || this->status == Status::cancelled;
+	return this->status == Status::finished;
 }
 
 void Work::wait() const {
 	std::unique_lock lock(this->mutex);
-	this->wake.wait(lock, [this] {
-		return this->status == Status::complete || this->status == Status::failed || this->status == Status::cancelled;
-	});
+	this->wake.wait(lock, [this] { return this->status == Status::finished; });
 
 	if (this->failure) {
 		std::rethrow_exception(this->failure);
@@ -84,17 +82,25 @@ void Work::execute() noexcept {
 	{
 		const std::scoped_lock lock(this->mutex);
 		this->failure = currentFailure;
-
-		if (currentFailure) {
-			this->status = Status::failed;
-		} else if (this->stopSource.stop_requested()) {
-			this->status = Status::cancelled;
-		} else {
-			this->status = Status::complete;
-		}
+		this->status = Status::finished;
 	}
 
 	this->wake.notify_all();
+}
+
+void stop_work(std::shared_ptr<Work>& work) noexcept {
+	if (!work) {
+		return;
+	}
+
+	work->cancel();
+
+	try {
+		work->wait();
+	} catch (...) {
+	}
+
+	work.reset();
 }
 
 }

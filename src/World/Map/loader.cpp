@@ -56,10 +56,6 @@ void MapLoader::stop() noexcept {
 	stop_work(this->catalogWork);
 	stop_work(this->mapWork);
 
-	for (const std::unique_ptr<TileJob>& job : this->tileParsing) {
-		job->stop();
-	}
-
 	this->tileParsing.clear();
 	this->objectLoader.stop();
 	this->mapLoading.reset();
@@ -109,21 +105,6 @@ AssetPriority MapLoader::tile_priority(const TileRequest& request) noexcept {
 	}
 
 	return request.distance() <= 2 ? AssetPriority::normal : AssetPriority::background;
-}
-
-void MapLoader::stop_work(std::shared_ptr<Work>& work) noexcept {
-	if (!work) {
-		return;
-	}
-
-	work->cancel();
-
-	try {
-		work->wait();
-	} catch (...) {
-	}
-
-	work.reset();
 }
 
 void MapLoader::finish_catalog() {

@@ -1,5 +1,6 @@
 #include "Render/Vulkan/Texture/blend.hpp"
 
+#include "Render/Vulkan/descriptor.hpp"
 #include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/Shader/module.hpp"
 #include "Render/Vulkan/Shader/Texture/blend.hpp"
@@ -399,54 +400,11 @@ void VulkanTextureBlend::write_descriptor(Job& job, const std::span<const Textur
 		outputImage {.sampler = VK_NULL_HANDLE, .imageView = output, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
 	const VkDescriptorBufferInfo cells {.buffer = job.cells->handle(), .offset = 0, .range = job.cells->size()};
 	const std::array<VkWriteDescriptorSet, 4> writes {
-		VkWriteDescriptorSet {
-			.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-			.pNext = nullptr,
-			.dstSet = job.descriptor,
-			.dstBinding = 0,
-			.dstArrayElement = 0,
-			.descriptorCount = MaximumTextures,
-			.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-			.pImageInfo = sourceImages.data(),
-			.pBufferInfo = nullptr,
-			.pTexelBufferView = nullptr
-		},
-		VkWriteDescriptorSet {
-			.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-			.pNext = nullptr,
-			.dstSet = job.descriptor,
-			.dstBinding = 1,
-			.dstArrayElement = 0,
-			.descriptorCount = 1,
-			.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-			.pImageInfo = &alphaImage,
-			.pBufferInfo = nullptr,
-			.pTexelBufferView = nullptr
-		},
-		VkWriteDescriptorSet {
-			.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-			.pNext = nullptr,
-			.dstSet = job.descriptor,
-			.dstBinding = 2,
-			.dstArrayElement = 0,
-			.descriptorCount = 1,
-			.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
-			.pImageInfo = &outputImage,
-			.pBufferInfo = nullptr,
-			.pTexelBufferView = nullptr
-		},
-		VkWriteDescriptorSet {
-			.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-			.pNext = nullptr,
-			.dstSet = job.descriptor,
-			.dstBinding = 3,
-			.dstArrayElement = 0,
-			.descriptorCount = 1,
-			.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-			.pImageInfo = nullptr,
-			.pBufferInfo = &cells,
-			.pTexelBufferView = nullptr
-		}
+		image_descriptor_write(job.descriptor, 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, sourceImages.data(),
+			MaximumTextures),
+		image_descriptor_write(job.descriptor, 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &alphaImage),
+		image_descriptor_write(job.descriptor, 2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, &outputImage),
+		buffer_descriptor_write(job.descriptor, 3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, cells)
 	};
 	vkUpdateDescriptorSets(this->device.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0, nullptr);
 }

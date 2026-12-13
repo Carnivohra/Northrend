@@ -17,7 +17,7 @@ class ThreadPool;
 class SimulationRuntime final {
 public:
 	SimulationRuntime(PresentationExchange& presentationExchange, AssetSystem& assets, ThreadPool& threadPool) noexcept;
-	~SimulationRuntime();
+	~SimulationRuntime() = default;
 
 	SimulationRuntime(const SimulationRuntime&) = delete;
 	SimulationRuntime& operator=(const SimulationRuntime&) = delete;
@@ -33,8 +33,6 @@ public:
 
 private:
 	static constexpr int TickRate = 128;
-
-	void stop_without_rethrow() noexcept;
 
 	PresentationExchange& presentationExchange;
 	MapExchange exchange;

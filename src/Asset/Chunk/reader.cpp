@@ -45,11 +45,8 @@ std::optional<Chunk> ChunkReader::next() {
 		throw std::runtime_error("Truncated chunk header at offset " + std::to_string(this->offset));
 	}
 
-	const std::byte* header = this->data.data() + this->offset;
-	const ChunkId identifier = ChunkId::from_bytes(header);
-	const std::uint32_t size = std::to_integer<std::uint32_t>(header[4]) |
-		std::to_integer<std::uint32_t>(header[5]) << 8U | std::to_integer<std::uint32_t>(header[6]) << 16U |
-		std::to_integer<std::uint32_t>(header[7]) << 24U;
+	const ChunkId identifier(read_little_endian<std::uint32_t>(this->data, this->offset, "Invalid chunk ID"));
+	const auto size = read_little_endian<std::uint32_t>(this->data, this->offset + 4, "Invalid chunk size");
 
 	if (size > remaining - headerSize) {
 		throw std::runtime_error("Chunk payload exceeds the asset at offset " + std::to_string(this->offset));

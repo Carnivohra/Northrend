@@ -41,6 +41,7 @@ target_sources(Northrend
     Render/Vulkan/buffer.hpp
     Render/Vulkan/ranges.cpp
     Render/Vulkan/ranges.hpp
+    Render/Vulkan/descriptor.hpp
     Render/Vulkan/result.hpp
     Render/Vulkan/commands.cpp
     Render/Vulkan/commands.hpp

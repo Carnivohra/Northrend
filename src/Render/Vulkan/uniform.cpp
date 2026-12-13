@@ -1,5 +1,6 @@
 #include "Render/Vulkan/uniform.hpp"
 
+#include "Render/Vulkan/descriptor.hpp"
 #include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/buffer.hpp"
 #include "Render/Vulkan/device.hpp"
@@ -174,18 +175,8 @@ void VulkanFrameUniform::create_descriptors(std::size_t imageCount) {
 			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 		slot.mapped = slot.buffer->map();
 		const VkDescriptorBufferInfo bufferInfo {.buffer = slot.buffer->handle(), .offset = 0, .range = sizeof(Data)};
-		const VkWriteDescriptorSet write {
-			.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-			.pNext = nullptr,
-			.dstSet = this->descriptorSets[index],
-			.dstBinding = 0,
-			.dstArrayElement = 0,
-			.descriptorCount = 1,
-			.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-			.pImageInfo = nullptr,
-			.pBufferInfo = &bufferInfo,
-			.pTexelBufferView = nullptr
-		};
+		const VkWriteDescriptorSet write = buffer_descriptor_write(this->descriptorSets[index], 0,
+			VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, bufferInfo);
 		vkUpdateDescriptorSets(this->device.handle(), 1, &write, 0, nullptr);
 	}
 }

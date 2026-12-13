@@ -1,5 +1,6 @@
 #include "Render/Vulkan/Material/store.hpp"
 
+#include "Render/Vulkan/descriptor.hpp"
 #include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/device.hpp"
 #include "Render/Vulkan/Texture/store.hpp"
@@ -194,42 +195,10 @@ void VulkanMaterialStore::store(const MaterialHandle handle, const MaterialData&
 			.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
 		};
 		const std::array<VkWriteDescriptorSet, 3> writes {
-			VkWriteDescriptorSet {
-				.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-				.pNext = nullptr,
-				.dstSet = descriptorSet,
-				.dstBinding = 0,
-				.dstArrayElement = 0,
-				.descriptorCount = MaximumTextures,
-				.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-				.pImageInfo = images.data(),
-				.pBufferInfo = nullptr,
-				.pTexelBufferView = nullptr
-			},
-			VkWriteDescriptorSet {
-				.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-				.pNext = nullptr,
-				.dstSet = descriptorSet,
-				.dstBinding = 1,
-				.dstArrayElement = 0,
-				.descriptorCount = 1,
-				.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-				.pImageInfo = &alphaImage,
-				.pBufferInfo = nullptr,
-				.pTexelBufferView = nullptr
-			},
-			VkWriteDescriptorSet {
-				.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-				.pNext = nullptr,
-				.dstSet = descriptorSet,
-				.dstBinding = 2,
-				.dstArrayElement = 0,
-				.descriptorCount = 1,
-				.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-				.pImageInfo = &blendedImage,
-				.pBufferInfo = nullptr,
-				.pTexelBufferView = nullptr
-			}
+			image_descriptor_write(descriptorSet, 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, images.data(),
+				MaximumTextures),
+			image_descriptor_write(descriptorSet, 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &alphaImage),
+			image_descriptor_write(descriptorSet, 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &blendedImage)
 		};
 		vkUpdateDescriptorSets(this->device.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0,
 			nullptr);

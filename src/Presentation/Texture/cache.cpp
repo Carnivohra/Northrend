@@ -37,7 +37,7 @@ void PresentationTextureCache::retain(AssetId asset) {
 	const auto existing = this->entries.find(asset.path());
 
 	if (existing != this->entries.end()) {
-		++existing->second->references;
+		++existing->second.references;
 		return;
 	}
 
@@ -46,15 +46,14 @@ void PresentationTextureCache::retain(AssetId asset) {
 	const TextureHandle texture = this->handles.allocate();
 
 	try {
-		auto entry = std::make_unique<PresentationTextureEntry>(std::move(request), texture);
-		const auto [stored, inserted] = this->entries.emplace(std::move(key), std::move(entry));
+		const auto [stored, inserted] = this->entries.try_emplace(std::move(key), std::move(request), texture);
 
 		if (!inserted) {
 			throw std::runtime_error("Texture cache entry already exists");
 		}
 
 		try {
-			this->pending.push_back(stored->second.get());
+			this->pending.push_back(&*stored);
 		} catch (...) {
 			this->entries.erase(stored);
 			throw;
@@ -72,7 +71,7 @@ void PresentationTextureCache::release(const AssetId& asset, Renderer& renderer)
 		return;
 	}
 
-	PresentationTextureEntry& entry = *existing->second;
+	PresentationTextureEntry& entry = existing->second;
 
 	if (--entry.references != 0) {
 		return;
@@ -81,7 +80,7 @@ void PresentationTextureCache::release(const AssetId& asset, Renderer& renderer)
 	if (entry.uploaded) {
 		renderer.remove_texture(entry.texture);
 	} else {
-		this->remove_pending(entry);
+		this->remove_pending(*existing);
 	}
 
 	this->handles.release(entry.texture);
@@ -93,7 +92,7 @@ void PresentationTextureCache::tick(Renderer& renderer) {
 	std::size_t position = 0;
 
 	while (position < this->pending.size() && uploaded < UploadsPerFrame) {
-		PresentationTextureEntry& entry = *this->pending[position];
+		auto& [path, entry] = *this->pending[position];
 
 		if (!entry.request.ready()) {
 			++position;
@@ -104,9 +103,6 @@ void PresentationTextureCache::tick(Renderer& renderer) {
 			try {
 				return Blp(entry.request.data());
 			} catch (const std::exception& exception) {
-				const auto stored = std::ranges::find_if(this->entries,
-					[&entry](const auto& pair) { return pair.second.get() == &entry; });
-				const std::string path = stored != this->entries.end() ? stored->first : "<unknown>";
 				throw std::runtime_error("Failed to parse texture " + path + ": " + exception.what());
 			}
 		}();
@@ -124,15 +120,15 @@ void PresentationTextureCache::clear(Renderer& renderer) {
 	uploaded.reserve(this->entries.size());
 
 	for (const auto& entryPair : this->entries) {
-		if (entryPair.second->uploaded) {
-			uploaded.push_back(entryPair.second->texture);
+		if (entryPair.second.uploaded) {
+			uploaded.push_back(entryPair.second.texture);
 		}
 	}
 
 	renderer.remove_textures(uploaded);
 
 	for (const auto& entryPair : this->entries) {
-		this->handles.release(entryPair.second->texture);
+		this->handles.release(entryPair.second.texture);
 	}
 
 	this->pending.clear();
@@ -154,15 +150,15 @@ void PresentationTextureCache::remove(const TextureHandle texture, Renderer& ren
 
 TextureHandle PresentationTextureCache::find(const AssetId& asset) const {
 	const auto existing = this->entries.find(asset.path());
-	return existing != this->entries.end() ? existing->second->texture : TextureHandle {};
+	return existing != this->entries.end() ? existing->second.texture : TextureHandle {};
 }
 
 bool PresentationTextureCache::ready(const AssetId& asset) const {
 	const auto existing = this->entries.find(asset.path());
-	return existing != this->entries.end() && existing->second->uploaded;
+	return existing != this->entries.end() && existing->second.uploaded;
 }
 
-void PresentationTextureCache::remove_pending(const PresentationTextureEntry& entry) noexcept {
+void PresentationTextureCache::remove_pending(const Entries::value_type& entry) noexcept {
 	const auto existing = std::ranges::find(this->pending, &entry);
 
 	if (existing == this->pending.end()) {

@@ -1,10 +1,8 @@
 #include "Asset/Format/WDT/wdt.hpp"
 
 #include "Asset/bytes.hpp"
-#include "Asset/Chunk/id.hpp"
 #include "Asset/Chunk/reader.hpp"
 
-#include <optional>
 #include <stdexcept>
 #include <string>
 

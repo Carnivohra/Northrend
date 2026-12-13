@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <exception>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <stop_token>
 
@@ -31,7 +32,7 @@ public:
 private:
 	friend class ThreadPool;
 
-	enum class Status : std::uint8_t { queued, running, cancelling, complete, failed, cancelled };
+	enum class Status : std::uint8_t { queued, running, cancelling, finished };
 
 	Work(WorkPriority priority, Function function);
 
@@ -46,5 +47,7 @@ private:
 	std::stop_source stopSource;
 	std::exception_ptr failure;
 };
+
+void stop_work(std::shared_ptr<Work>& work) noexcept;
 
 }

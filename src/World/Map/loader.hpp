@@ -39,7 +39,6 @@ private:
 	[[nodiscard]] static AssetId map_asset(std::string_view map);
 	[[nodiscard]] static AssetId tile_asset(std::string_view map, const TileRequest& request);
 	[[nodiscard]] static AssetPriority tile_priority(const TileRequest& request) noexcept;
-	static void stop_work(std::shared_ptr<Work>& work) noexcept;
 	void finish_catalog();
 	void start_catalog();
 	void receive_selections();

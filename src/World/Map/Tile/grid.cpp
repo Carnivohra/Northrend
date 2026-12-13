@@ -5,7 +5,9 @@
 #include "World/Map/Tile/result.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
+#include <span>
 #include <utility>
 
 namespace Northrend {
@@ -14,33 +16,28 @@ TileGrid::TileGrid(const std::uint32_t generation, std::shared_ptr<const MapLayo
 	mapLayout(std::move(layout)), currentGeneration(generation == 0 ? 1 : generation) {}
 
 std::vector<std::pair<std::size_t, std::size_t>> TileGrid::focus(const TileFocus& focus) {
-	std::array<bool, TileCount> desired {};
 	std::vector<std::pair<std::size_t, std::size_t>> released;
 	this->requestPosition = 0;
 	this->requestCount = 0;
-
-	if (focus.active()) {
-		const std::size_t distanceLimit = std::min(focus.radius(), Size - 1);
-		const std::size_t squaredDistanceLimit = distanceLimit * distanceLimit;
-
-		for (std::size_t y = 0; y < Size; ++y) {
-			for (std::size_t x = 0; x < Size; ++x) {
-				const std::size_t deltaX = x > focus.x() ? x - focus.x() : focus.x() - x;
-				const std::size_t deltaY = y > focus.y() ? y - focus.y() : focus.y() - y;
-				const std::size_t squaredDistance = deltaX * deltaX + deltaY * deltaY;
-				desired[index(x, y)] = squaredDistance <= squaredDistanceLimit && this->mapLayout->has_tile(x, y);
-			}
-		}
-	}
+	const int focusX = static_cast<int>(focus.x());
+	const int focusY = static_cast<int>(focus.y());
+	const int radius = static_cast<int>(focus.radius());
+	const bool active = focus.active() && this->mapLayout;
 
 	for (std::size_t y = 0; y < Size; ++y) {
-		for (std::size_t x = 0; x < Size; ++x) {
-			const std::uint16_t tile = index(x, y);
-			TileState& state = this->states[tile];
+		const int dy = static_cast<int>(y) - focusY;
 
-			if (desired[tile]) {
-				if (state == TileState::requested || state == TileState::failed) {
-					state = TileState::missing;
+		for (std::size_t x = 0; x < Size; ++x) {
+			const auto tile = index(x, y);
+			auto& state = this->states[tile];
+			const int dx = static_cast<int>(x) - focusX;
+			const int squaredDistance = dx * dx + dy * dy;
+
+			if (active && squaredDistance <= radius * radius && this->mapLayout->has_tile(x, y)) {
+				if (state == TileState::missing || state == TileState::requested || state == TileState::failed) {
+					const auto distance = static_cast<std::uint8_t>(std::ceil(std::sqrt(squaredDistance)));
+					this->requests[this->requestCount++] = {distance, tile};
+					state = TileState::requested;
 				}
 
 				continue;
@@ -55,52 +52,21 @@ std::vector<std::pair<std::size_t, std::size_t>> TileGrid::focus(const TileFocus
 		}
 	}
 
-	if (!focus.active()) {
-		return released;
-	}
-
-	const std::size_t x = focus.x();
-	const std::size_t y = focus.y();
-	const std::size_t distanceLimit = std::min(focus.radius(), Size - 1);
-
-	for (std::size_t distance = 0; distance <= distanceLimit; ++distance) {
-		const std::size_t minimumX = x > distance ? x - distance : 0;
-		const std::size_t maximumX = std::min(x + distance, Size - 1);
-		const std::size_t minimumY = y > distance ? y - distance : 0;
-		const std::size_t maximumY = std::min(y + distance, Size - 1);
-		const std::size_t outerSquared = distance * distance;
-		const std::size_t innerSquared = distance == 0 ? 0 : (distance - 1) * (distance - 1);
-
-		for (std::size_t tileY = minimumY; tileY <= maximumY; ++tileY) {
-			for (std::size_t tileX = minimumX; tileX <= maximumX; ++tileX) {
-				const std::size_t deltaX = tileX > x ? tileX - x : x - tileX;
-				const std::size_t deltaY = tileY > y ? tileY - y : y - tileY;
-				const std::size_t squaredDistance = deltaX * deltaX + deltaY * deltaY;
-
-				if (squaredDistance > outerSquared || (distance != 0 && squaredDistance <= innerSquared)) {
-					continue;
-				}
-
-				this->enqueue(tileX, tileY, distance);
-			}
-		}
-	}
+	std::ranges::sort(std::span(this->requests).first(this->requestCount));
 
 	return released;
 }
 
 std::optional<TileRequest> TileGrid::next_request() noexcept {
 	while (this->requestPosition < this->requestCount) {
-		const std::size_t position = this->requestPosition++;
-		const std::uint16_t tile = this->requests[position];
+		const auto [distance, tile] = this->requests[this->requestPosition++];
 
 		if (this->states[tile] != TileState::requested) {
 			continue;
 		}
 
 		this->states[tile] = TileState::loading;
-		return TileRequest(tile, this->requestDistances[position], this->currentGeneration,
-			this->mapLayout->high_resolution_alpha());
+		return TileRequest(tile, distance, this->currentGeneration, this->mapLayout->high_resolution_alpha());
 	}
 
 	return std::nullopt;
@@ -113,7 +79,7 @@ bool TileGrid::defer(const TileRequest& request) noexcept {
 
 	const std::uint16_t tile = index(request.x(), request.y());
 
-	if (this->states[tile] != TileState::loading || this->requests[this->requestPosition - 1] != tile) {
+	if (this->states[tile] != TileState::loading || this->requests[this->requestPosition - 1].tile != tile) {
 		return false;
 	}
 
@@ -222,7 +188,7 @@ std::size_t TileGrid::pending() const noexcept {
 	std::size_t count = 0;
 
 	for (std::size_t position = this->requestPosition; position < this->requestCount; ++position) {
-		count += this->states[this->requests[position]] == TileState::requested;
+		count += this->states[this->requests[position].tile] == TileState::requested;
 	}
 
 	return count;
@@ -230,23 +196,6 @@ std::size_t TileGrid::pending() const noexcept {
 
 std::uint32_t TileGrid::generation() const noexcept {
 	return this->currentGeneration;
-}
-
-void TileGrid::enqueue(const std::size_t x, const std::size_t y, const std::size_t distance) noexcept {
-	if (this->mapLayout && !this->mapLayout->has_tile(x, y)) {
-		return;
-	}
-
-	TileState& state = this->states[index(x, y)];
-
-	if (state != TileState::missing) {
-		return;
-	}
-
-	state = TileState::requested;
-	this->requests[this->requestCount] = index(x, y);
-	this->requestDistances[this->requestCount] = static_cast<std::uint8_t>(distance);
-	++this->requestCount;
 }
 
 }

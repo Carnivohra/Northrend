@@ -87,15 +87,7 @@ void MapObjectLoader::tick() {
 		Entry& entry = position->second;
 
 		if (entry.state.use_count() == 1) {
-			if (entry.work) {
-				entry.work->cancel();
-
-				try {
-					entry.work->wait();
-				} catch (...) {
-				}
-			}
-
+			stop_work(entry.work);
 			entry.state->cancel();
 			position = this->entries.erase(position);
 			++transitions;
@@ -105,7 +97,7 @@ void MapObjectLoader::tick() {
 		try {
 			const AssetPriority requestedPriority = entry.state->priority();
 
-			if (static_cast<std::uint8_t>(requestedPriority) > static_cast<std::uint8_t>(entry.priority)) {
+			if (requestedPriority > entry.priority) {
 				if (entry.phase == Phase::rootLoading) {
 					entry.rootRequest = this->assets.request(entry.state->asset(), requestedPriority);
 				} else if (entry.phase == Phase::groupsLoading) {
@@ -205,8 +197,8 @@ void MapObjectLoader::tick() {
 				if (!entry.root && ObjectImpostor::eligible(*entry.result)) {
 					entry.groupRequests.clear();
 
-					for (const auto& m : entry.result->materials()) {
-						entry.groupRequests.push_back(assets.request(*m.texture1, entry.priority));
+					for (const auto& material : entry.result->materials()) {
+						entry.groupRequests.push_back(this->assets.request(*material.texture1, entry.priority));
 					}
 
 					entry.work.reset();
@@ -224,7 +216,7 @@ void MapObjectLoader::tick() {
 					continue;
 				}
 
-				entry.work = threadPool.submit(entry.priority, [&entry](std::stop_token stop) {
+				entry.work = this->threadPool.submit(entry.priority, [&entry](std::stop_token stop) {
 					entry.result->impostor.emplace(*entry.result, entry.groupRequests, stop);
 				});
 				entry.phase = Phase::impostorBaking;
@@ -242,7 +234,7 @@ void MapObjectLoader::tick() {
 				}
 
 				entry.state->complete(std::move(entry.result));
-				position = entries.erase(position);
+				position = this->entries.erase(position);
 				++transitions;
 				continue;
 			}
@@ -295,10 +287,7 @@ AssetId MapObjectLoader::group_asset(const AssetId& root, const std::size_t grou
 		return AssetId(path);
 	}
 
-	if (path.size() < 4 || path[path.size() - 4] != '.' ||
-		std::tolower(static_cast<unsigned char>(path[path.size() - 3])) != 'w' ||
-		std::tolower(static_cast<unsigned char>(path[path.size() - 2])) != 'm' ||
-		std::tolower(static_cast<unsigned char>(path[path.size() - 1])) != 'o') {
+	if (path.size() < 4 || key(root.path().substr(path.size() - 4)) != ".wmo") {
 		throw std::invalid_argument("Map object root does not use the WMO extension");
 	}
 
@@ -327,14 +316,7 @@ void MapObjectLoader::receive_pending() {
 
 		received.swap(this->pending);
 
-		for (auto position = this->active.begin(); position != this->active.end();) {
-			if (position->second.expired()) {
-				position = this->active.erase(position);
-				continue;
-			}
-
-			++position;
-		}
+		std::erase_if(this->active, [](const auto& entry) { return entry.second.expired(); });
 	}
 
 	for (std::shared_ptr<MapObjectState>& state : received) {
@@ -362,15 +344,7 @@ void MapObjectLoader::receive_pending() {
 
 void MapObjectLoader::stop_entries() noexcept {
 	for (auto& [identifier, entry] : this->entries) {
-		if (entry.work) {
-			entry.work->cancel();
-
-			try {
-				entry.work->wait();
-			} catch (...) {
-			}
-		}
-
+		stop_work(entry.work);
 		entry.state->cancel();
 	}
 

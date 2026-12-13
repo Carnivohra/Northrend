@@ -1,5 +1,6 @@
 #include "Render/Vulkan/Visibility/pass.hpp"
 
+#include "Render/Vulkan/descriptor.hpp"
 #include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/Shader/module.hpp"
 #include "Render/Vulkan/Depth/pyramid.hpp"
@@ -471,54 +472,10 @@ void VulkanVisibilityPass::update_descriptor(Slot& slot, const VkImageView depth
 	const VkDescriptorBufferInfo
 		visibility {.buffer = slot.visibility->handle(), .offset = 0, .range = slot.capacity * sizeof(std::uint32_t)};
 	const std::array<VkWriteDescriptorSet, 4> writes {
-		VkWriteDescriptorSet {
-			.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-			.pNext = nullptr,
-			.dstSet = slot.descriptor,
-			.dstBinding = 0,
-			.dstArrayElement = 0,
-			.descriptorCount = 1,
-			.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-			.pImageInfo = &depth,
-			.pBufferInfo = nullptr,
-			.pTexelBufferView = nullptr
-		},
-		VkWriteDescriptorSet {
-			.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-			.pNext = nullptr,
-			.dstSet = slot.descriptor,
-			.dstBinding = 1,
-			.dstArrayElement = 0,
-			.descriptorCount = 1,
-			.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-			.pImageInfo = nullptr,
-			.pBufferInfo = &settings,
-			.pTexelBufferView = nullptr
-		},
-		VkWriteDescriptorSet {
-			.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-			.pNext = nullptr,
-			.dstSet = slot.descriptor,
-			.dstBinding = 2,
-			.dstArrayElement = 0,
-			.descriptorCount = 1,
-			.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-			.pImageInfo = nullptr,
-			.pBufferInfo = &bounds,
-			.pTexelBufferView = nullptr
-		},
-		VkWriteDescriptorSet {
-			.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-			.pNext = nullptr,
-			.dstSet = slot.descriptor,
-			.dstBinding = 3,
-			.dstArrayElement = 0,
-			.descriptorCount = 1,
-			.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-			.pImageInfo = nullptr,
-			.pBufferInfo = &visibility,
-			.pTexelBufferView = nullptr
-		}
+		image_descriptor_write(slot.descriptor, 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &depth),
+		buffer_descriptor_write(slot.descriptor, 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, settings),
+		buffer_descriptor_write(slot.descriptor, 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, bounds),
+		buffer_descriptor_write(slot.descriptor, 3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, visibility)
 	};
 	vkUpdateDescriptorSets(this->device.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0, nullptr);
 }
