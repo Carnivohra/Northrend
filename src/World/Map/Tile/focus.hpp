@@ -12,6 +12,8 @@ public:
 
 	[[nodiscard]] static TileFocus from_world(float x, float y, std::size_t radius) noexcept;
 
+	[[nodiscard]] static float covered_distance(float x, float y, std::size_t radius) noexcept;
+
 	[[nodiscard]] bool active() const noexcept;
 	[[nodiscard]] std::size_t x() const noexcept;
 	[[nodiscard]] std::size_t y() const noexcept;
@@ -20,6 +22,7 @@ public:
 	bool operator==(const TileFocus&) const = default;
 
 private:
+	static constexpr float TileSize = 533.3333333F;
 	static constexpr std::size_t Size = 64;
 
 	std::size_t tileX = 0;

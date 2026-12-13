@@ -22,6 +22,8 @@ struct Camera final {
 	float verticalFieldOfView = 1.0471975512F;
 	float nearPlane = 0.1F;
 	float farPlane = 10'000.0F;
+	float fogEnd = farPlane;
+	bool fogEnabled = true;
 	std::uint64_t revision = 1;
 
 private:

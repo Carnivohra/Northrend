@@ -9,6 +9,7 @@
 #include "Render/Material/allocator.hpp"
 #include "Render/renderer.hpp"
 #include "Render/scene.hpp"
+#include "World/Map/Tile/focus.hpp"
 #include "World/snapshot.hpp"
 
 #include <algorithm>
@@ -74,6 +75,13 @@ public:
 
 		this->control_camera(input, mapChanged);
 		const Camera& camera = this->scene.active_camera();
+		const float coverage = TileFocus::covered_distance(camera.position.x, camera.position.y, this->renderDistance);
+		const float fogEnd = std::max(camera.nearPlane, 0.9F * std::min(coverage, camera.farPlane));
+
+		if (camera.fogEnd != fogEnd) {
+			this->scene.modify_active_camera([fogEnd](Camera& active) { active.fogEnd = fogEnd; });
+		}
+
 		this->map.focus(camera.position, this->renderDistance, this->presentationExchange);
 		this->map.prepare(this->meshHandles, this->materialHandles, this->textures, *this->renderer, this->scene);
 		this->map.update(camera, this->window->width(), this->window->height(), *this->renderer, this->scene);
@@ -268,7 +276,7 @@ private:
 	Vector3 cameraPosition;
 	float cameraYaw = 0.0F;
 	float cameraPitch = 0.0F;
-	float cameraSpeed = 500.0F;
+	float cameraSpeed = 250.0F;
 	std::size_t renderDistance;
 	bool cameraControlled = false;
 	const Window* window = nullptr;

@@ -83,7 +83,8 @@ const Matrix4& VulkanFrameUniform::update(std::size_t imageIndex, const RenderFr
 
 		this->data.viewProjection = projection * frame.view;
 		const auto& eye = frame.camera.position;
-		this->data.eye = {eye.x, eye.y, eye.z, 0.0F};
+		this->data.eye = {eye.x, eye.y, eye.z, frame.camera.fogEnd};
+		this->data.horizon.float32[3] = frame.camera.fogEnabled ? 1.0F : 0.0F;
 		this->cameraRevision = frame.cameraRevision;
 		++this->uploadRevision;
 	}

@@ -7,5 +7,5 @@ layout(std140, set = 0, binding = 0) uniform Frame {
 } frame;
 
 float horizonFade(float distanceToEye) {
-	return smoothstep(800.0, 4200.0, distanceToEye);
+	return frame.horizon.a * smoothstep(0.2 * frame.eye.w, frame.eye.w, distanceToEye);
 }

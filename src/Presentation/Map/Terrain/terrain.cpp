@@ -303,9 +303,9 @@ void PresentationTerrain::update(const Camera& camera, const int width, const in
 			}
 
 			const float depth = this->clusterBounds[tile][c].nearest_depth(camera.position, forward);
-			shading[c] = depth >= 4201.0F ? TerrainShading::horizon :
-				depth >= 1051.0F		  ? TerrainShading::baked :
-											TerrainShading::layered;
+			shading[c] = camera.fogEnabled && depth >= camera.fogEnd + 1.0F ? TerrainShading::horizon :
+				depth >= 1051.0F											? TerrainShading::baked :
+																			  TerrainShading::layered;
 			const auto previous = levels[c];
 			levels[c] = 0;
 
