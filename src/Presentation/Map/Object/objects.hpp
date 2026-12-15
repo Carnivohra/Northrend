@@ -35,12 +35,15 @@ public:
 	[[nodiscard]] bool prepare(std::size_t x, std::size_t y, const MapTile& tile, std::size_t& budget,
 		MeshHandleAllocator& meshAllocator, MaterialHandleAllocator& materialAllocator,
 		PresentationTextureCache& textures, Renderer& renderer, RenderScene& scene, MapVisibility& tiles);
-	void update(const Camera& camera, int width, int height, RenderScene& scene, const MapVisibility& tiles);
+	void update(const Camera& camera, int width, int height, Renderer& renderer, RenderScene& scene,
+		const MapVisibility& tiles);
 #ifdef NORTHREND_GPU_PROFILING
 	void profile() const;
 #endif
 
 private:
+	void update_visibility(const Camera& camera, int width, int height, RenderScene& scene, const MapVisibility& tiles);
+
 	[[nodiscard]] static constexpr std::size_t index(const std::size_t x, const std::size_t y) noexcept {
 		return y * TileGrid::Size + x;
 	}

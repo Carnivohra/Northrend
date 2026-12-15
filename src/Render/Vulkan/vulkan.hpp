@@ -24,6 +24,12 @@ public:
 	VulkanRenderer& operator=(const VulkanRenderer&) = delete;
 
 	void store_mesh(MeshHandle handle, const MeshData& data) override;
+	void replace_mesh(MeshHandle handle, const MeshData& data) override;
+	void update_mesh_vertices(MeshHandle handle, const MeshData& data) override;
+	[[nodiscard]] bool bind_mesh_skin(MeshHandle handle, const MeshSkin& skin) override;
+	void update_mesh_pose(MeshHandle handle, std::span<const Matrix4> bones) override;
+	void store_mesh_effects(MeshHandle handle, std::span<const std::byte> data) override;
+	void update_mesh_effects(MeshHandle handle, std::span<const std::byte> data) override;
 	void remove_mesh(MeshHandle handle) override;
 	void store_material(MaterialHandle handle, const MaterialData& data) override;
 	void remove_material(MaterialHandle handle) override;

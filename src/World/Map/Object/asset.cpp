@@ -4,6 +4,9 @@
 #include "Asset/Format/WMO/group.hpp"
 #include "Asset/Format/WMO/wmo.hpp"
 
+#include "Render/Material/data.hpp"
+
+#include <algorithm>
 #include <array>
 #include <optional>
 
@@ -31,15 +34,32 @@ MapObjectAsset::MapObjectAsset(const Wmo& root, const std::span<const WmoGroup> 
 
 MapObjectAsset::MapObjectAsset(M2&& model, bool simplify, bool preserveBranches) :
 	modelGeometry(model, simplify, preserveBranches) {
+	animation = std::move(model.animation);
 	constexpr std::array<std::uint32_t, 7> blendModes {0, 1, 2, 10, 3, 4, 5};
 	this->modelMaterials.reserve(model.batches.size());
 
 	for (const auto& batch : model.batches) {
+		auto blend = batch.blend < blendModes.size() ? blendModes[batch.blend] : batch.blend;
+
+		if (batch.layer && blend < 2) {
+			const auto& layer = animation.layers[batch.layer - 1];
+			const auto fades = [](const M2Animation::Track& track) {
+				return std::ranges::any_of(track.values, [](const auto& value) { return value[0] < 1.0F; });
+			};
+			if ((layer.color != M2Animation::None && fades(animation.colors[layer.color].alpha)) ||
+				(layer.weight != M2Animation::None && fades(animation.weights[layer.weight]))) {
+				blend = 2;
+			}
+		}
+
 		this->modelMaterials.push_back(MapObjectMaterial {
 			.texture1 = texture(batch.texture),
-			.texture2 = {},
+			.texture2 = texture(batch.texture2),
 			.flags = batch.flags,
-			.blendMode = batch.blend < blendModes.size() ? blendModes[batch.blend] : batch.blend
+			.shader = MaterialProperties::M2 | batch.shader | (std::uint32_t(batch.blend) << 10),
+			.blendMode = blend,
+			.layer = batch.layer,
+			.wrap = batch.wrap
 		});
 	}
 }

@@ -21,6 +21,9 @@ public:
 	void release(VkDeviceSize offset, VkDeviceSize size) noexcept;
 
 	std::optional<VkDeviceSize> sharedIndices;
+	[[nodiscard]] VkDeviceSize size() const noexcept {
+		return buffer.size();
+	}
 	[[nodiscard]] VkBuffer handle() const noexcept;
 
 private:

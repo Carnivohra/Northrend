@@ -20,7 +20,7 @@ class VulkanFrameUniform final {
 public:
 	static constexpr VkClearColorValue HorizonColor {.float32 = {0.28F, 0.39F, 0.49F, 1.0F}};
 	VulkanFrameUniform(VulkanDevice& device, VkExtent2D extent, VkSurfaceTransformFlagBitsKHR transform,
-		std::size_t imageCount);
+		std::size_t imageCount, bool displayBlend);
 	~VulkanFrameUniform();
 
 	VulkanFrameUniform(const VulkanFrameUniform&) = delete;
@@ -52,10 +52,11 @@ private:
 		std::array<float, 4> colorIntensity;
 		std::array<float, 4> eye;
 		VkClearColorValue horizon = HorizonColor;
+		std::array<float, 4> right, up;
 	};
 
 	static_assert(offsetof(Data, directionAmbient) == 64 && offsetof(Data, colorIntensity) == 80 &&
-		offsetof(Data, eye) == 96 && offsetof(Data, horizon) == 112 && sizeof(Data) == 128);
+		offsetof(Data, eye) == 96 && offsetof(Data, horizon) == 112 && sizeof(Data) == 160);
 
 	std::vector<Buffer> buffers;
 	std::vector<VkDescriptorSet> descriptorSets;

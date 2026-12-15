@@ -1,0 +1,61 @@
+#version 450
+
+layout(local_size_x = 64) in;
+layout(std430, set = 0, binding = 0) readonly buffer Source { uint words[]; } src;
+layout(std430, set = 1, binding = 0) writeonly buffer Destination { uint words[]; } dst;
+
+layout(push_constant) uniform Skin {
+	uint source;
+	uint destination;
+	uint bones;
+	uint vertexCount;
+} skin;
+
+vec4 column(uint i) {
+	return uintBitsToFloat(uvec4(src.words[i], src.words[i + 1], src.words[i + 2], src.words[i + 3]));
+}
+
+void main() {
+	uint vertex = gl_GlobalInvocationID.x;
+	if (vertex >= skin.vertexCount) {
+		return;
+	}
+
+	uint i = skin.source + vertex * 6;
+	uint outIndex = skin.destination + vertex * 8;
+	vec3 position = uintBitsToFloat(uvec3(src.words[i], src.words[i + 1], src.words[i + 2]));
+	uint normal = src.words[i + 3];
+	uint weights = src.words[i + 4];
+	uint bones = src.words[i + 5];
+	mat4 blend = mat4(0.0);
+	uint total = 0;
+
+	for (int slot = 0; slot < 4; ++slot) {
+		uint weight = bitfieldExtract(weights, slot * 8, 8);
+		if (weight != 0) {
+			uint offset = skin.bones + bitfieldExtract(bones, slot * 8, 8) * 16;
+			blend += mat4(column(offset), column(offset + 4), column(offset + 8), column(offset + 12)) * float(weight);
+			total += weight;
+		}
+	}
+
+	if (total != 0) {
+		position = (blend * vec4(position, 1.0)).xyz / float(total);
+		mat3 basis = mat3(blend) / float(total);
+
+		if (abs(determinant(basis)) > 1e-8) {
+			vec3 n = vec3(bitfieldExtract(int(normal), 0, 8), bitfieldExtract(int(normal), 8, 8),
+				bitfieldExtract(int(normal), 16, 8));
+			n = transpose(inverse(basis)) * n;
+
+			if (dot(n, n) > 0.0) {
+				normal = (normal & 0xFF000000u) | (packSnorm4x8(vec4(normalize(n), 0.0)) & 0xFFFFFFu);
+			}
+		}
+	}
+
+	dst.words[outIndex] = floatBitsToUint(position.x);
+	dst.words[outIndex + 1] = floatBitsToUint(position.y);
+	dst.words[outIndex + 2] = floatBitsToUint(position.z);
+	dst.words[outIndex + 3] = normal;
+}

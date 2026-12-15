@@ -1,6 +1,7 @@
 #include "Presentation/Map/Object/resource.hpp"
 
 #include "Presentation/Material/cache.hpp"
+#include "Presentation/Map/Object/effects.hpp"
 #include "World/Map/Object/geometry.hpp"
 #include "World/Map/Object/material.hpp"
 #include "World/Map/Object/asset.hpp"
@@ -11,11 +12,72 @@
 #include "Render/Mesh/data.hpp"
 #include "Render/renderer.hpp"
 
+#include <algorithm>
 #include <array>
+#include <optional>
 #include <span>
 #include <utility>
 
 namespace Northrend {
+
+struct PresentationMapObjectResource::Animation {
+	std::vector<Matrix4> bones;
+	std::vector<MeshVertex> vertices;
+	std::optional<MeshData> fallback;
+	M2Animation::PoseMatrices previous;
+	std::optional<MapObjectEffects> effects;
+
+	Animation(const MapObjectAsset& model, const MeshData& mesh, MeshHandle handle, Renderer& renderer) {
+		const auto& clip = model.animation;
+		if (clip.billboards || !clip.layers.empty()) {
+			effects.emplace(clip);
+			renderer.store_mesh_effects(handle, effects->data());
+		}
+
+		if (clip.bones.empty() || clip.billboards) {
+			return;
+		}
+
+		const MeshSkin skin {
+			model.geometry().vertices(), clip.influences, clip.vertexInfluences,
+			std::min(clip.bones.size(), MeshSkin::MaximumBones)
+		};
+
+		if (renderer.bind_mesh_skin(handle, skin)) {
+			bones.resize(skin.boneCount);
+		} else {
+			vertices.resize(skin.vertices.size());
+			fallback.emplace(std::as_bytes(std::span(vertices)), mesh.levels(), mesh.level_count(), mesh.index_type());
+		}
+	}
+
+	void update(const MapObjectAsset& model, MeshHandle handle, std::uint64_t time, Renderer& renderer) {
+		if (effects) {
+			renderer.update_mesh_effects(handle, effects->sample(model.animation, time));
+		}
+
+		if (!fallback && bones.empty()) {
+			return;
+		}
+
+		if (!fallback) {
+			model.animation.sample_bones(time, bones);
+			renderer.update_mesh_pose(handle, bones);
+			return;
+		}
+
+		if (model.animation.update_pose(model.geometry().vertices(), vertices, time, previous)) {
+			try {
+				renderer.update_mesh_vertices(handle, *fallback);
+			} catch (...) {
+				previous.clear();
+				throw;
+			}
+		}
+	}
+};
+
+PresentationMapObjectResource::~PresentationMapObjectResource() = default;
 
 PresentationMapObjectResource::PresentationMapObjectResource(std::shared_ptr<const MapObjectAsset> model) noexcept :
 	objectModel(std::move(model)) {}
@@ -99,6 +161,7 @@ void PresentationMapObjectResource::release(MeshHandleAllocator& meshAllocator,
 
 	this->retainedTextures.clear();
 	this->texturesRetained = false;
+	this->animation.reset();
 	this->uploadComplete = false;
 }
 
@@ -171,6 +234,11 @@ void PresentationMapObjectResource::store(MeshHandleAllocator& meshAllocator,
 		renderer.store_mesh(mesh, meshData);
 		meshStored = true;
 
+		if (this->objectModel->animation.active()) {
+			this->animation = std::make_unique<Animation>(*this->objectModel, meshData, mesh, renderer);
+		}
+
+		const auto skin = animation && animation->effects ? animation->effects->skin() : 0U;
 		for (std::size_t index = 0; index < sourceMaterials.size(); ++index) {
 			const MapObjectMaterial& material = sourceMaterials[index];
 
@@ -185,10 +253,17 @@ void PresentationMapObjectResource::store(MeshHandleAllocator& meshAllocator,
 			}
 
 			const auto layers = std::span(materialTextures).first(material.texture2 ? 2 : 1);
-			const MaterialProperties
-				properties {.shader = material.shader, .blendMode = material.blendMode, .flags = material.flags};
-			materials[index] = sharedMaterials.retain(MaterialData(layers, {}, {}, properties), materialAllocator,
-				renderer);
+			const MaterialProperties properties {
+				.shader = material.shader,
+				.blendMode = material.blendMode,
+				.flags = material.flags,
+				.layer = material.layer,
+				.skin = skin,
+				.wrap = material.wrap
+			};
+			materials[index] = sharedMaterials.retain(MaterialData(layers, {}, {}, properties,
+														  material.layer || skin ? mesh : MeshHandle {}),
+				materialAllocator, renderer);
 		}
 
 		std::array<TextureHandle, MaterialData::MaximumTextures> handles;
@@ -200,9 +275,17 @@ void PresentationMapObjectResource::store(MeshHandleAllocator& meshAllocator,
 			}
 
 			const auto& source = sourceMaterials[palette.front()];
-			const MaterialProperties
-				properties {.blendMode = source.blendMode, .flags = source.flags, .indexedTextures = 1};
-			const MaterialData data {std::span(handles).first(palette.size()), {}, {}, properties};
+			const MaterialProperties properties {
+				.shader = source.shader,
+				.blendMode = source.blendMode,
+				.flags = source.flags,
+				.indexedTextures = 1,
+				.skin = skin,
+				.wrap = source.wrap
+			};
+			const MaterialData data {
+				std::span(handles).first(palette.size()), {}, {}, properties, skin ? mesh : MeshHandle {}
+			};
 			materials[index++] = sharedMaterials.retain(data, materialAllocator, renderer);
 		}
 	} catch (...) {
@@ -279,6 +362,12 @@ void PresentationMapObjectResource::store(MeshHandleAllocator& meshAllocator,
 	this->objectMesh = mesh;
 	this->objectMaterials = std::move(materials);
 	this->uploadComplete = true;
+}
+
+void PresentationMapObjectResource::animate(const std::uint64_t time, Renderer& renderer) {
+	if (this->animation && this->objectMesh) {
+		this->animation->update(*this->objectModel, this->objectMesh, time, renderer);
+	}
 }
 
 MeshHandle PresentationMapObjectResource::mesh() const noexcept {

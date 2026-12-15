@@ -733,18 +733,21 @@ void VulkanDrawBatch::draw_transformed_group(const VkCommandBuffer commandBuffer
 				const bool impostor = properties.shader == MaterialProperties::Impostor;
 
 				if (!state.properties || state.properties->blendMode != properties.blendMode ||
-					(state.properties->shader == MaterialProperties::Impostor) != impostor) {
-					pipeline.bind_transformed(commandBuffer, properties.blendMode, doubleSided, impostor);
+					(state.properties->shader == MaterialProperties::Impostor) != impostor ||
+					state.properties->uses_effects() != properties.uses_effects()) {
+					pipeline.bind_transformed(commandBuffer, properties.blendMode, doubleSided, impostor,
+						properties.uses_effects());
 				} else if (((state.properties->flags ^ properties.flags) & 0x4U) != 0) {
 					if (pipeline.dynamic_culling()) {
 						pipeline.set_double_sided(commandBuffer, doubleSided);
 					} else {
-						pipeline.bind_transformed(commandBuffer, properties.blendMode, doubleSided, impostor);
+						pipeline.bind_transformed(commandBuffer, properties.blendMode, doubleSided, impostor,
+							properties.uses_effects());
 					}
 				}
 
-				vkCmdPushConstants(commandBuffer, pipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(properties),
-					&properties);
+				vkCmdPushConstants(commandBuffer, pipelineLayout,
+					VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(properties), &properties);
 				state.properties = properties;
 			}
 

@@ -249,6 +249,7 @@ void PresentationTerrain::update(const Camera& camera, const int width, const in
 
 	const Frustum& frustum = tiles.frustum();
 	const auto forward = camera.forward();
+	const float horizon = camera.fogEnd + 1.0F;
 	const float focalLength = 0.5F * height / std::tan(camera.verticalFieldOfView * 0.5F);
 	bool blendsPending = false;
 #ifdef NORTHREND_GPU_PROFILING
@@ -302,10 +303,12 @@ void PresentationTerrain::update(const Camera& camera, const int width, const in
 				continue;
 			}
 
-			const float depth = this->clusterBounds[tile][c].nearest_depth(camera.position, forward);
-			shading[c] = camera.fogEnabled && depth >= camera.fogEnd + 1.0F ? TerrainShading::horizon :
-				depth >= 1051.0F											? TerrainShading::baked :
-																			  TerrainShading::layered;
+			const auto& bounds = this->clusterBounds[tile][c];
+			const float depth = bounds.nearest_depth(camera.position, forward);
+			const float distanceSquared = bounds.squared_distance(camera.position);
+			shading[c] = camera.fogEnabled && distanceSquared >= horizon * horizon ? TerrainShading::horizon :
+				distanceSquared >= 1051.0F * 1051.0F							   ? TerrainShading::baked :
+																					 TerrainShading::layered;
 			const auto previous = levels[c];
 			levels[c] = 0;
 

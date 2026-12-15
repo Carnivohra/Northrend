@@ -20,6 +20,7 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <cstdint>
 #include <limits>
@@ -102,13 +103,17 @@ void VulkanSwapchain::render(const RenderFrame& renderFrame) {
 	this->visibility->prepare(imageIndex, renderFrame, viewProjection);
 	this->commands->record(imageIndex, renderFrame, *this->target, *this->visibility, *this->pipeline, this->meshes,
 		this->materials, this->clearColor);
-	std::array<VkCommandBuffer, 4> submittedCommands;
+	std::array<VkCommandBuffer, 5> submittedCommands;
 	std::uint32_t submittedCommandCount = 0;
 	const VkCommandBuffer transferCommand = this->device.flush_transfers(this->currentFrame, this->submittedSerial + 1);
 	const bool separateTransfer = transferCommand != VK_NULL_HANDLE && this->device.dedicated_transfer_queue();
 
 	if (transferCommand != VK_NULL_HANDLE && !separateTransfer) {
 		submittedCommands[submittedCommandCount++] = transferCommand;
+	}
+
+	if (const auto vertices = this->commands->record_vertices(imageIndex, this->meshes)) {
+		submittedCommands[submittedCommandCount++] = vertices;
 	}
 
 	const VkCommandBuffer blendCommand = this->textureBlend->flush(this->currentFrame, this->submittedSerial + 1);
@@ -282,6 +287,14 @@ void VulkanSwapchain::create_swapchain_resources() {
 	const VkSurfaceFormatKHR surfaceFormat = choose_surface_format(formats);
 	const VkPresentModeKHR presentMode = choose_present_mode(presentModes);
 	this->imageFormat = surfaceFormat.format;
+	const bool displayBlend = imageFormat == VK_FORMAT_B8G8R8A8_UNORM || imageFormat == VK_FORMAT_R8G8B8A8_UNORM;
+	clearColor = VulkanFrameUniform::HorizonColor;
+	if (displayBlend) {
+		for (unsigned i = 0; i < 3; ++i) {
+			auto& channel = clearColor.float32[i];
+			channel = channel <= 0.0031308F ? 12.92F * channel : 1.055F * std::pow(channel, 1.0F / 2.4F) - 0.055F;
+		}
+	}
 	this->extent = choose_surface_extent(capabilities, width, height);
 	this->surfaceTransform = capabilities.currentTransform;
 
@@ -359,7 +372,7 @@ void VulkanSwapchain::create_swapchain_resources() {
 		std::span<const VkImageView>(depthViews));
 	this->visibility = std::make_unique<VulkanVisibilityPass>(this->device, *this->depthPyramid, this->images.size());
 	this->pipeline = std::make_unique<VulkanMeshPipeline>(this->device, this->materials, this->target->render_pass(),
-		this->extent, this->surfaceTransform, this->images.size());
+		this->extent, this->surfaceTransform, this->images.size(), displayBlend);
 	this->commands->allocate(this->images.size());
 	this->pixelWidth = width;
 	this->pixelHeight = height;
@@ -424,12 +437,14 @@ void VulkanSwapchain::destroy() noexcept {
 
 VkSurfaceFormatKHR VulkanSwapchain::choose_surface_format(const std::vector<VkSurfaceFormatKHR>& formats) {
 	if (formats.size() == 1 && formats.front().format == VK_FORMAT_UNDEFINED) {
-		return VkSurfaceFormatKHR {.format = VK_FORMAT_B8G8R8A8_SRGB, .colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+		return VkSurfaceFormatKHR {.format = VK_FORMAT_B8G8R8A8_UNORM, .colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
 	}
 
-	for (const VkSurfaceFormatKHR& format : formats) {
-		if (format.format == VK_FORMAT_B8G8R8A8_SRGB && format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
-			return format;
+	for (const auto preferred : {VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_B8G8R8A8_SRGB}) {
+		for (const auto& format : formats) {
+			if (format.format == preferred && format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
+				return format;
+			}
 		}
 	}
 

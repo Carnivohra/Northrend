@@ -21,8 +21,8 @@
 
 namespace Northrend {
 
-PresentationDoodads::Model::Model(const PresentationMapObjectResource& resource) :
-	fixedDetail(resource.model()->geometry().detail_levels() == 1) {
+PresentationDoodads::Model::Model(PresentationMapObjectResource& resource) :
+	resource(resource), fixedDetail(resource.model()->geometry().detail_levels() == 1) {
 	const auto& asset = *resource.model();
 	const auto& geometry = asset.geometry();
 
@@ -66,7 +66,7 @@ PresentationDoodads::Model::Model(const PresentationMapObjectResource& resource)
 	}
 }
 
-void PresentationDoodads::add(const PresentationMapObjectResource& resource, const MapObjectPlacement& placement,
+void PresentationDoodads::add(PresentationMapObjectResource& resource, const MapObjectPlacement& placement,
 	std::size_t tile, DoodadSlot& slot, MapVisibility& tiles, RenderScene& scene) {
 	const auto& geometry = resource.model()->geometry();
 
@@ -155,7 +155,14 @@ void PresentationDoodads::remove(const PresentationMapObjectResource& resource, 
 	tiles.remove(slot.tile);
 
 	if (--it->second.references == 0) {
+		std::erase(animated, &resource);
 		models.erase(it);
+	}
+}
+
+void PresentationDoodads::animate(std::uint64_t time, Renderer& renderer) {
+	for (auto* resource : animated) {
+		resource->animate(time, renderer);
 	}
 }
 
@@ -186,6 +193,7 @@ void PresentationDoodads::update(RenderInstanceGroups& output, const MapVisibili
 	occlusionVersion = occlusion.version();
 	++visibilityPass;
 	visibleModels.clear();
+	animated.clear();
 	const float slope = std::tan(camera.verticalFieldOfView * 0.5F);
 	output.transforms.clear();
 	output.opaque.clear();
@@ -286,6 +294,12 @@ void PresentationDoodads::update(RenderInstanceGroups& output, const MapVisibili
 	}
 
 	for (const auto* model : visibleModels) {
+		if (model->resource.model()->animation.active() &&
+			((!model->blended.empty() && !model->distant.empty()) ||
+				std::ranges::any_of(model->visible, [](const auto& placements) { return !placements.empty(); }))) {
+			animated.push_back(&model->resource);
+		}
+
 		if (!model->distant.empty()) {
 			auto draw = model->impostor;
 

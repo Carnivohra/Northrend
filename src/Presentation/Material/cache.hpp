@@ -30,6 +30,7 @@ private:
 		TextureHandle alpha;
 		TextureHandle blended;
 		MaterialProperties properties;
+		MeshHandle effects;
 		auto operator<=>(const Key&) const = default;
 	};
 

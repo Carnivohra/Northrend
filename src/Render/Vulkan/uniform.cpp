@@ -56,10 +56,11 @@ Matrix4 surface_matrix(VkSurfaceTransformFlagBitsKHR surfaceTransform) {
 }
 
 VulkanFrameUniform::VulkanFrameUniform(VulkanDevice& device, VkExtent2D extent, VkSurfaceTransformFlagBitsKHR transform,
-	std::size_t imageCount) :
+	std::size_t imageCount, bool displayBlend) :
 	device(device), aspect(static_cast<float>(extent.width) / static_cast<float>(extent.height)),
 	surfaceMatrix(surface_matrix(transform)), rotateProjection(transform != VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) {
 	try {
+		data.horizon.float32[3] = displayBlend ? 1.0F : 0.0F;
 		this->create_layout();
 		this->create_descriptors(imageCount);
 	} catch (...) {
@@ -82,9 +83,13 @@ const Matrix4& VulkanFrameUniform::update(std::size_t imageIndex, const RenderFr
 		}
 
 		this->data.viewProjection = projection * frame.view;
+		const auto right = frame.camera.right(), up = frame.camera.up();
+		data.right = {right.x, right.y, right.z, 0};
+		data.up = {up.x, up.y, up.z, 0};
 		const auto& eye = frame.camera.position;
-		this->data.eye = {eye.x, eye.y, eye.z, frame.camera.fogEnd};
-		this->data.horizon.float32[3] = frame.camera.fogEnabled ? 1.0F : 0.0F;
+		this->data.eye =
+			{eye.x, eye.y, eye.z,
+				frame.camera.fogEnabled && frame.camera.fogEnd > 0.0F ? 1.25F / frame.camera.fogEnd : 0.0F};
 		this->cameraRevision = frame.cameraRevision;
 		++this->uploadRevision;
 	}

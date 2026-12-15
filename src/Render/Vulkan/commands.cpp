@@ -66,7 +66,7 @@ VulkanCommandContext::~VulkanCommandContext() {
 
 void VulkanCommandContext::allocate(std::size_t count) {
 	this->release();
-	std::vector<VkCommandBuffer> allocated(2 * count);
+	std::vector<VkCommandBuffer> allocated(3 * count);
 	const VkCommandBufferAllocateInfo allocateInfo {
 		.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
 		.pNext = nullptr,
@@ -118,6 +118,18 @@ void VulkanCommandContext::release() noexcept {
 			this->secondary.data());
 		this->secondary.clear();
 	}
+}
+
+VkCommandBuffer VulkanCommandContext::record_vertices(std::size_t imageIndex, VulkanMeshStore& meshes) {
+	if (!meshes.vertices_pending()) {
+		return VK_NULL_HANDLE;
+	}
+
+	const auto command = this->buffers[2 * this->recordings.size() + imageIndex];
+	begin_recording(command);
+	meshes.record_vertices(command);
+	finish_recording(command);
+	return command;
 }
 
 void VulkanCommandContext::record(std::size_t imageIndex, const RenderFrame& renderFrame,

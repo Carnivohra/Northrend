@@ -13,7 +13,8 @@ MaterialHandle PresentationMaterialCache::retain(const MaterialData& data, Mater
 		.textures = {data.textures().begin(), data.textures().end()},
 		.alpha = data.alpha(),
 		.blended = data.blended(),
-		.properties = data.properties()
+		.properties = data.properties(),
+		.effects = data.effects()
 	});
 	Entry& entry = it->second;
 

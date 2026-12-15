@@ -12,7 +12,7 @@ struct MapObjectMaterial final {
 	std::optional<AssetId> texture2;
 	std::uint32_t flags = 0;
 	std::uint32_t shader = 0;
-	std::uint32_t blendMode = 0;
+	std::uint32_t blendMode = 0, layer = 0, wrap = 15;
 };
 
 }

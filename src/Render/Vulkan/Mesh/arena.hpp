@@ -38,6 +38,7 @@ public:
 		std::span<const VulkanTransferSegment> segments);
 
 	[[nodiscard]] VkBuffer buffer(std::size_t page) const noexcept;
+	[[nodiscard]] VkDeviceSize page_size(std::size_t page) const noexcept;
 	[[nodiscard]] std::size_t page_count() const noexcept;
 
 private:

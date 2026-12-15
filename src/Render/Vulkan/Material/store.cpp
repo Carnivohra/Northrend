@@ -14,9 +14,10 @@
 namespace Northrend {
 
 VulkanMaterialStore::VulkanMaterialStore(VulkanDevice& device, const VulkanTextureStore& textures) :
-	device(device), textures(textures) {
+	device(device), textures(textures),
+	emptyEffects(device, 16, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) {
 	try {
-		const std::array<VkDescriptorSetLayoutBinding, 3> bindings {
+		const std::array<VkDescriptorSetLayoutBinding, 4> bindings {
 			VkDescriptorSetLayoutBinding {
 				.binding = 0,
 				.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
@@ -37,7 +38,8 @@ VulkanMaterialStore::VulkanMaterialStore(VulkanDevice& device, const VulkanTextu
 				.descriptorCount = 1,
 				.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
 				.pImmutableSamplers = nullptr
-			}
+			},
+			{3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr}
 		};
 		const VkDescriptorSetLayoutCreateInfo layoutInfo {
 			.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
@@ -49,7 +51,7 @@ VulkanMaterialStore::VulkanMaterialStore(VulkanDevice& device, const VulkanTextu
 		check_vulkan(vkCreateDescriptorSetLayout(this->device.handle(), &layoutInfo, nullptr, &this->descriptorLayout),
 			"Failed to create the Vulkan material descriptor layout");
 
-		const VkSamplerCreateInfo samplerInfo {
+		VkSamplerCreateInfo samplerInfo {
 			.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
 			.pNext = nullptr,
 			.flags = 0,
@@ -69,16 +71,14 @@ VulkanMaterialStore::VulkanMaterialStore(VulkanDevice& device, const VulkanTextu
 			.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK,
 			.unnormalizedCoordinates = VK_FALSE
 		};
-		check_vulkan(vkCreateSampler(this->device.handle(), &samplerInfo, nullptr, &this->textureSampler),
-			"Failed to create the Vulkan texture sampler");
-
-		VkSamplerCreateInfo alphaSamplerInfo = samplerInfo;
-		alphaSamplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-		alphaSamplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-		alphaSamplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-		alphaSamplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-		check_vulkan(vkCreateSampler(this->device.handle(), &alphaSamplerInfo, nullptr, &this->alphaSampler),
-			"Failed to create the Vulkan alpha sampler");
+		for (unsigned wrap = 0; wrap < samplers.size(); ++wrap) {
+			samplerInfo.addressModeU = wrap & 1 ? VK_SAMPLER_ADDRESS_MODE_REPEAT :
+												  VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+			samplerInfo.addressModeV = wrap & 2 ? VK_SAMPLER_ADDRESS_MODE_REPEAT :
+												  VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+			check_vulkan(vkCreateSampler(device.handle(), &samplerInfo, nullptr, &samplers[wrap]),
+				"Failed to create Vulkan texture sampler");
+		}
 	} catch (...) {
 		this->destroy();
 		throw;
@@ -97,17 +97,17 @@ std::size_t VulkanMaterialStore::available_pool() {
 	}
 
 	this->pools.reserve(this->pools.size() + 1);
-	const VkDescriptorPoolSize poolSize {
-		.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-		.descriptorCount = MaterialsPerPool * (MaximumTextures + 2)
+	const VkDescriptorPoolSize sizes[] {
+		{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MaterialsPerPool * (MaximumTextures + 2)},
+		{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, MaterialsPerPool}
 	};
 	const VkDescriptorPoolCreateInfo poolInfo {
 		.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
 		.pNext = nullptr,
 		.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
 		.maxSets = MaterialsPerPool,
-		.poolSizeCount = 1,
-		.pPoolSizes = &poolSize
+		.poolSizeCount = 2,
+		.pPoolSizes = sizes
 	};
 	VkDescriptorPool handle;
 	check_vulkan(vkCreateDescriptorPool(this->device.handle(), &poolInfo, nullptr, &handle),
@@ -117,7 +117,7 @@ std::size_t VulkanMaterialStore::available_pool() {
 	return this->pools.size() - 1;
 }
 
-void VulkanMaterialStore::store(const MaterialHandle handle, const MaterialData& data) {
+void VulkanMaterialStore::store(const MaterialHandle handle, const MaterialData& data, VkDescriptorBufferInfo effects) {
 	if (!handle || data.textures().empty() || data.textures().size() > MaximumTextures) {
 		throw std::invalid_argument("Vulkan material data is invalid");
 	}
@@ -162,7 +162,7 @@ void VulkanMaterialStore::store(const MaterialHandle handle, const MaterialData&
 		}
 
 		images.fill(VkDescriptorImageInfo {
-			.sampler = this->textureSampler,
+			.sampler = samplers[3],
 			.imageView = fallback->view(),
 			.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
 		});
@@ -174,6 +174,9 @@ void VulkanMaterialStore::store(const MaterialHandle handle, const MaterialData&
 				throw std::runtime_error("Vulkan material references a missing texture");
 			}
 
+			const auto properties = data.properties();
+			const unsigned stage = properties.indexedTextures || !texture ? 0 : 1;
+			images[texture].sampler = samplers[(properties.wrap >> (stage * 2)) & 3];
 			images[texture].imageView = image->view(data.properties().blendMode == 1);
 		}
 
@@ -185,16 +188,23 @@ void VulkanMaterialStore::store(const MaterialHandle handle, const MaterialData&
 		}
 
 		const VkDescriptorImageInfo alphaImage {
-			.sampler = this->alphaSampler,
+			.sampler = samplers[0],
 			.imageView = alpha->view(),
 			.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
 		};
 		const VkDescriptorImageInfo blendedImage {
-			.sampler = this->alphaSampler,
+			.sampler = samplers[0],
 			.imageView = blended->view(),
 			.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
 		};
-		const std::array<VkWriteDescriptorSet, 3> writes {
+		if (!effects.buffer) {
+			if (data.effects()) {
+				throw std::invalid_argument("Material references missing mesh effects");
+			}
+			effects = {emptyEffects.handle(), 0, emptyEffects.size()};
+		}
+		const std::array<VkWriteDescriptorSet, 4> writes {
+			buffer_descriptor_write(descriptorSet, 3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, effects),
 			image_descriptor_write(descriptorSet, 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, images.data(),
 				MaximumTextures),
 			image_descriptor_write(descriptorSet, 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &alphaImage),
@@ -280,14 +290,9 @@ void VulkanMaterialStore::destroy() noexcept {
 	this->retired.clear();
 	this->materialProperties.clear();
 
-	if (this->alphaSampler != VK_NULL_HANDLE) {
-		vkDestroySampler(this->device.handle(), this->alphaSampler, nullptr);
-		this->alphaSampler = VK_NULL_HANDLE;
-	}
-
-	if (this->textureSampler != VK_NULL_HANDLE) {
-		vkDestroySampler(this->device.handle(), this->textureSampler, nullptr);
-		this->textureSampler = VK_NULL_HANDLE;
+	for (auto& sampler : samplers) {
+		vkDestroySampler(device.handle(), sampler, nullptr);
+		sampler = VK_NULL_HANDLE;
 	}
 
 	for (const auto& pool : this->pools) {

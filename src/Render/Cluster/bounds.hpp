@@ -18,6 +18,13 @@ struct RenderClusterBounds final {
 			{std::max(this->maximum.x, high.x), std::max(this->maximum.y, high.y), std::max(this->maximum.z, high.z)};
 	}
 
+	[[nodiscard]] float squared_distance(const Vector3& eye) const noexcept {
+		const auto dx = eye.x - std::clamp(eye.x, minimum.x, maximum.x);
+		const auto dy = eye.y - std::clamp(eye.y, minimum.y, maximum.y);
+		const auto dz = eye.z - std::clamp(eye.z, minimum.z, maximum.z);
+		return dx * dx + dy * dy + dz * dz;
+	}
+
 	[[nodiscard]] float nearest_depth(const Vector3& eye, const Vector3& forward) const noexcept {
 		const auto& lo = this->minimum;
 		const auto& hi = this->maximum;

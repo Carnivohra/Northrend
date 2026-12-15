@@ -119,6 +119,10 @@ VkBuffer VulkanMeshArena::buffer(const std::size_t page) const noexcept {
 	return page < this->pages.size() ? this->pages[page]->handle() : VK_NULL_HANDLE;
 }
 
+VkDeviceSize VulkanMeshArena::page_size(std::size_t page) const noexcept {
+	return pages[page]->size();
+}
+
 std::size_t VulkanMeshArena::page_count() const noexcept {
 	return this->pages.size();
 }

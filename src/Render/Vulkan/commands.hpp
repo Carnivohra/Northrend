@@ -36,6 +36,7 @@ public:
 	void allocate(std::size_t count);
 	void release() noexcept;
 
+	[[nodiscard]] VkCommandBuffer record_vertices(std::size_t imageIndex, VulkanMeshStore& meshes);
 	void record(std::size_t imageIndex, const RenderFrame& frame, const VulkanRenderTarget& target,
 		const VulkanVisibilityPass& visibility, VulkanMeshPipeline& pipeline, const VulkanMeshStore& meshes,
 		const VulkanMaterialStore& materials, const VkClearColorValue& clearColor);

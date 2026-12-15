@@ -17,8 +17,9 @@
 #include "Debug/log.hpp"
 #include "Debug/timing.hpp"
 
-#include <chrono>
 #endif
+
+#include <chrono>
 
 #include <algorithm>
 #include <cmath>
@@ -189,8 +190,19 @@ bool PresentationMapObjects::prepare(const std::size_t x, const std::size_t y, c
 	return ready;
 }
 
-void PresentationMapObjects::update(const Camera& camera, const int width, const int height, RenderScene& scene,
+void PresentationMapObjects::update(const Camera& camera, const int width, const int height, Renderer& renderer,
+	RenderScene& scene, const MapVisibility& tiles) {
+	this->update_visibility(camera, width, height, scene, tiles);
+	using namespace std::chrono;
+	const auto time = static_cast<std::uint64_t>(
+		duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+
+	this->doodads.animate(time, renderer);
+}
+
+void PresentationMapObjects::update_visibility(const Camera& camera, int width, int height, RenderScene& scene,
 	const MapVisibility& tiles) {
+
 	if (width <= 0 || height <= 0 ||
 		(!this->visibilityDirty && this->occlusionVersion == scene.occlusion.version() &&
 			camera.revision == this->cameraRevision && width == this->viewportWidth &&

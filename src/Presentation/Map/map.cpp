@@ -179,7 +179,7 @@ void PresentationMap::update(const Camera& camera, const int width, const int he
 	scene.occlusion.validate(camera, width, height);
 	this->visibility.update(camera, width, height);
 	this->terrain.update(camera, width, height, renderer, scene, this->visibility);
-	this->objects.update(camera, width, height, scene, this->visibility);
+	this->objects.update(camera, width, height, renderer, scene, this->visibility);
 #ifdef NORTHREND_GPU_PROFILING
 	const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start);
 

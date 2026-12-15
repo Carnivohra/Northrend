@@ -1,6 +1,7 @@
 #include "Render/Vulkan/Mesh/mesh.hpp"
 
 #include "Render/Vulkan/Mesh/arena.hpp"
+#include "Render/Vulkan/Mesh/skinning.hpp"
 #include "Render/Mesh/vertex.hpp"
 
 #include <limits>
@@ -9,7 +10,8 @@
 namespace Northrend {
 
 VulkanMesh::VulkanMesh(VulkanMeshArena& arena, const MeshData& data) :
-	arena(arena), allocation(), levelsPerSection(data.level_count()), indexType(vulkan_index_type(data.index_type())) {
+	arena(arena), allocation(), vertexBytes(data.vertices().size()), levelsPerSection(data.level_count()),
+	indexType(vulkan_index_type(data.index_type())) {
 	const std::span<const std::byte> vertices = data.vertices();
 	const std::span<const MeshLevel> sourceLevels = data.levels();
 	const std::size_t indexSize = this->indexType == VK_INDEX_TYPE_UINT16 ? sizeof(std::uint16_t) :
@@ -107,6 +109,10 @@ VulkanMesh::VulkanMesh(VulkanMeshArena& arena, const MeshData& data) :
 }
 
 VulkanMesh::~VulkanMesh() {
+	if (effectAllocation.size) {
+		arena.release(effectAllocation);
+	}
+
 	this->arena.release(this->allocation);
 }
 

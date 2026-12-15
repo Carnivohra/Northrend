@@ -64,6 +64,8 @@ target_sources(Northrend
     Render/Vulkan/Mesh/arena.cpp
     Render/Vulkan/Mesh/arena.hpp
     Render/Vulkan/Mesh/allocation.hpp
+    Render/Vulkan/Mesh/skinning.cpp
+    Render/Vulkan/Mesh/skinning.hpp
     Render/Vulkan/Mesh/mesh.cpp
     Render/Vulkan/Mesh/mesh.hpp
     Render/Vulkan/Mesh/page.cpp
@@ -101,11 +103,14 @@ target_sources(Northrend
     Render/Vulkan/Shader/Mesh/impostor.frag
     Render/Vulkan/Shader/Mesh/fragment.frag
     Render/Vulkan/Shader/Mesh/terrain.frag
+    Render/Vulkan/Shader/Mesh/effects.vert
+    Render/Vulkan/Shader/Mesh/material.glsl
     Render/Vulkan/Shader/Mesh/vertex.vert
     Render/Vulkan/Shader/module.cpp
     Render/Vulkan/Shader/module.hpp
     Render/Vulkan/Shader/Mesh/frame.glsl
     Render/Vulkan/Shader/Mesh/world.vert
+    Render/Vulkan/Shader/Mesh/skin.comp
     Render/Vulkan/Shader/Depth/pyramid.comp
     Render/Vulkan/Shader/Texture/weights.glsl
     Render/Vulkan/Shader/Texture/blend.comp
@@ -148,6 +153,10 @@ northrend_embed_spirv(
   DepthPyramid
   Depth/pyramid)
 northrend_embed_spirv(
+  Render/Vulkan/Shader/Mesh/skin.spv
+  MeshSkin
+  Mesh/skin)
+northrend_embed_spirv(
   Render/Vulkan/Shader/Mesh/vertex.spv
   MeshVertex
   Mesh/vertex)
@@ -184,3 +193,13 @@ target_compile_definitions(volk
 target_link_libraries(Northrend
   PRIVATE
     volk::volk)
+
+northrend_embed_spirv(
+  Render/Vulkan/Shader/Mesh/effects-vertex.spv
+  MeshEffectsVertex
+  Mesh/effects-vertex)
+
+northrend_embed_spirv(
+  Render/Vulkan/Shader/Mesh/effects-fragment.spv
+  MeshEffectsFragment
+  Mesh/effects-fragment)

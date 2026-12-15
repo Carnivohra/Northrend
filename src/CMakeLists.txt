@@ -18,6 +18,7 @@ target_sources(Northrend
     App/app.cpp
     Asset/bytes.hpp
     Asset/Chunk/reader.cpp
+    Asset/Format/M2/animation.cpp
     Asset/Format/M2/m2.cpp
     Asset/Format/M2/V264/m2.cpp
     Asset/Format/ADT/adt.cpp
@@ -58,6 +59,8 @@ target_sources(Northrend
     Presentation/Map/Object/doodads.cpp
     Presentation/Map/Object/instance.cpp
     Presentation/Map/Object/objects.cpp
+    Presentation/Map/Object/effects.cpp
+    Presentation/Map/Object/effects.hpp
     Presentation/Map/Object/resource.cpp
     Presentation/Map/Object/tile.cpp
     Presentation/Map/Terrain/terrain.cpp
@@ -110,6 +113,7 @@ target_sources(Northrend
       Asset/Chunk/chunk.hpp
       Asset/Chunk/id.hpp
       Asset/Chunk/reader.hpp
+      Asset/Format/M2/animation.hpp
       Asset/Format/M2/m2.hpp
       Asset/Format/ADT/adt.hpp
       Asset/Format/BLP/blp.hpp
@@ -194,6 +198,7 @@ target_sources(Northrend
       Render/allocator.hpp
       Render/Mesh/allocator.hpp
       Render/Mesh/mesh.hpp
+      Render/Mesh/skin.hpp
       Render/Mesh/vertex.hpp
       Render/Texture/allocator.hpp
       Render/Texture/blend.hpp

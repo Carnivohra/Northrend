@@ -7,6 +7,8 @@
 #include "Asset/Format/WMO/group.hpp"
 #include "Asset/Format/WMO/wmo.hpp"
 
+#include <glm/packing.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -331,16 +333,24 @@ MapObjectGeometry::MapObjectGeometry(M2& model, bool simplify, bool preserveBran
 
 	const auto firstPosition = model.vertices.front().position;
 	RenderClusterBounds bounds {firstPosition, firstPosition};
+
+	if (model.animationBounds) {
+		bounds.expand(model.animationBounds->minimum, model.animationBounds->maximum);
+	}
+
 	this->meshVertices.reserve(model.vertices.size());
 
 	for (const auto& vertex : model.vertices) {
+		const auto influence = model.animation.billboards ? model.animation.vertexInfluences[meshVertices.size()] : 0U;
 		const auto p = vertex.position;
 		bounds.expand(p, p);
 		this->meshVertices.push_back(MeshVertex {
 			.position = p,
 			.normal =
 				{encode_normal(vertex.normal.x), encode_normal(vertex.normal.y), encode_normal(vertex.normal.z), 0},
-			.textureCoordinates = vertex.uv
+			.textureCoordinates = vertex.uv,
+			.textures = std::bit_cast<std::array<std::uint8_t, 4>>(influence << 8),
+			.material = glm::packHalf2x16({vertex.uv2[0], vertex.uv2[1]})
 		});
 	}
 
@@ -415,7 +425,8 @@ void MapObjectGeometry::pack_doodad_sections(const M2& model) {
 	const auto compatible = [&model](auto first, auto next) {
 		const auto& a = model.batches[first];
 		const auto& b = model.batches[next];
-		return b.blend <= 1 && b.blend == a.blend && b.flags == a.flags && !b.texture.empty();
+		return b.blend <= 1 && b.blend == a.blend && b.flags == a.flags && !b.texture.empty() && a.texture2.empty() &&
+			b.texture2.empty() && !a.layer && !b.layer && a.shader == b.shader && a.wrap == b.wrap;
 	};
 	std::vector<std::int8_t> slots(this->meshVertices.size(), -1);
 	std::vector<std::uint32_t> palette;

@@ -2,6 +2,8 @@
 
 #include "Render/Vulkan/result.hpp"
 #include "Render/Vulkan/Shader/Mesh/fragment.hpp"
+#include "Render/Vulkan/Shader/Mesh/effects-vertex.hpp"
+#include "Render/Vulkan/Shader/Mesh/effects-fragment.hpp"
 #include "Render/Vulkan/Shader/Mesh/impostor-fragment.hpp"
 #include "Render/Vulkan/Shader/Mesh/impostor-vertex.hpp"
 #include "Render/Vulkan/Shader/Mesh/terrain.hpp"
@@ -35,12 +37,15 @@ constexpr VkVertexInputAttributeDescription attribute(std::uint32_t location, Vk
 }
 
 VulkanMeshPipeline::VulkanMeshPipeline(VulkanDevice& device, const VulkanMaterialStore& materials,
-	VkRenderPass renderPass, VkExtent2D extent, VkSurfaceTransformFlagBitsKHR transform, std::size_t imageCount) :
-	device(device), materials(materials), frameUniform(device, extent, transform, imageCount) {
+	VkRenderPass renderPass, VkExtent2D extent, VkSurfaceTransformFlagBitsKHR transform, std::size_t imageCount,
+	bool displayBlend) :
+	device(device), materials(materials), frameUniform(device, extent, transform, imageCount, displayBlend) {
 	try {
 		this->create_layout();
 		const VulkanShaderModule worldVertex(device.handle(), VulkanShader::MeshWorldVertex);
 		const VulkanShaderModule terrainFragment(device.handle(), VulkanShader::MeshTerrainFragment);
+		const VulkanShaderModule effectsVertex(device.handle(), VulkanShader::MeshEffectsVertex);
+		const VulkanShaderModule effectsFragment(device.handle(), VulkanShader::MeshEffectsFragment);
 		const VulkanShaderModule meshVertex(device.handle(), VulkanShader::MeshVertex);
 		const VulkanShaderModule meshFragment(device.handle(), VulkanShader::MeshFragment);
 		const VulkanShaderModule impostorVertex(device.handle(), VulkanShader::ImpostorVertex);
@@ -60,6 +65,9 @@ VulkanMeshPipeline::VulkanMeshPipeline(VulkanDevice& device, const VulkanMateria
 			const bool doubleSided = pipeline >= BlendModeCount;
 			this->transformedPipelines[pipeline] = this->create_graphics_pipeline(renderPass, extent,
 				meshVertex.handle(), meshFragment.handle(), true, blendMode, doubleSided);
+			transformedPipelines[pipeline + TransformedPipelineCount] = create_graphics_pipeline(renderPass, extent,
+				effectsVertex.handle(), effectsFragment.handle(), true, blendMode, doubleSided, TerrainShading::layered,
+				true);
 		}
 	} catch (...) {
 		this->destroy();
@@ -81,11 +89,11 @@ void VulkanMeshPipeline::bind_world(const VkCommandBuffer commandBuffer, Terrain
 }
 
 void VulkanMeshPipeline::bind_transformed(const VkCommandBuffer commandBuffer, const std::uint32_t blendMode,
-	const bool doubleSided, bool impostor) const noexcept {
+	const bool doubleSided, bool impostor, bool effects) const noexcept {
 	const std::size_t index = std::min<std::size_t>(blendMode, BlendModeCount - 1) +
 		(!this->dynamic_culling() && doubleSided ? BlendModeCount : 0);
 	vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-		impostor ? impostorPipeline : this->transformedPipelines[index]);
+		impostor ? impostorPipeline : this->transformedPipelines[index + (effects ? TransformedPipelineCount : 0)]);
 
 	if (this->dynamic_culling()) {
 		this->set_double_sided(commandBuffer, doubleSided);
@@ -114,9 +122,12 @@ void VulkanMeshPipeline::create_layout() {
 	};
 	static_assert(offsetof(MaterialProperties, shader) == 0 && offsetof(MaterialProperties, flags) == 8 &&
 		offsetof(MaterialProperties, textureCount) == 12 && offsetof(MaterialProperties, indexedTextures) == 16 &&
-		sizeof(MaterialProperties) == 20);
-	const VkPushConstantRange
-		materialRange {.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT, .offset = 0, .size = sizeof(MaterialProperties)};
+		sizeof(MaterialProperties) == 32);
+	const VkPushConstantRange materialRange {
+		.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+		.offset = 0,
+		.size = sizeof(MaterialProperties)
+	};
 	const VkPipelineLayoutCreateInfo createInfo {
 		.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
 		.pNext = nullptr,
@@ -132,7 +143,7 @@ void VulkanMeshPipeline::create_layout() {
 
 VkPipeline VulkanMeshPipeline::create_graphics_pipeline(const VkRenderPass renderPass, const VkExtent2D extent,
 	VkShaderModule vertexShader, VkShaderModule fragmentShader, const bool transformed, const std::uint32_t blendMode,
-	const bool doubleSided, TerrainShading shading) const {
+	const bool doubleSided, TerrainShading shading, bool effects) const {
 	const std::uint32_t mode = transformed ? blendMode : static_cast<std::uint32_t>(shading);
 	const VkSpecializationMapEntry modeEntry {.constantID = 0, .offset = 0, .size = sizeof(blendMode)};
 	const VkSpecializationInfo
@@ -164,19 +175,22 @@ VkPipeline VulkanMeshPipeline::create_graphics_pipeline(const VkRenderPass rende
 	constexpr auto position = attribute(0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(MeshVertex, position));
 	constexpr auto normal = attribute(1, VK_FORMAT_R8G8B8A8_SNORM, offsetof(MeshVertex, normal));
 	constexpr auto uv = attribute(2, VK_FORMAT_R32G32_SFLOAT, offsetof(MeshVertex, textureCoordinates));
-	constexpr std::array transformedAttributes {
+	const std::array transformedAttributes {
 		position, normal, uv, attribute(3, VK_FORMAT_R32G32B32A32_SFLOAT, 0, 1),
 		attribute(4, VK_FORMAT_R32G32B32A32_SFLOAT, sizeof(float) * 4, 1),
 		attribute(5, VK_FORMAT_R32G32B32A32_SFLOAT, sizeof(float) * 8, 1),
 		attribute(6, VK_FORMAT_R32G32B32A32_SFLOAT, sizeof(float) * 12, 1),
-		attribute(7, VK_FORMAT_R8_UINT, offsetof(MeshVertex, textures))
+		attribute(7, effects ? VK_FORMAT_R32_UINT : VK_FORMAT_R8_UINT, offsetof(MeshVertex, textures)),
+		attribute(8, VK_FORMAT_R32_UINT, offsetof(MeshVertex, material))
 	};
 	constexpr std::array worldAttributes {
 		position, normal, uv, attribute(3, VK_FORMAT_R8G8B8A8_UINT, offsetof(MeshVertex, textures)),
 		attribute(4, VK_FORMAT_R32_UINT, offsetof(MeshVertex, material))
 	};
 	using Attributes = std::span<const VkVertexInputAttributeDescription>;
-	const auto attributes = transformed ? Attributes(transformedAttributes) : Attributes(worldAttributes);
+	const auto attributes = transformed ?
+		Attributes(transformedAttributes).first(transformedAttributes.size() - !effects) :
+		Attributes(worldAttributes);
 	const VkPipelineVertexInputStateCreateInfo vertexInput {
 		.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
 		.pNext = nullptr,
@@ -251,7 +265,7 @@ VkPipeline VulkanMeshPipeline::create_graphics_pipeline(const VkRenderPass rende
 		.flags = 0,
 		.depthTestEnable = VK_TRUE,
 		.depthWriteEnable = blendMode < 2 ? VK_TRUE : VK_FALSE,
-		.depthCompareOp = VK_COMPARE_OP_GREATER,
+		.depthCompareOp = blendMode >= 2 ? VK_COMPARE_OP_GREATER_OR_EQUAL : VK_COMPARE_OP_GREATER,
 		.depthBoundsTestEnable = VK_FALSE,
 		.stencilTestEnable = VK_FALSE,
 		.front = VkStencilOpState {},

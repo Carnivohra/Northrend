@@ -20,6 +20,7 @@ struct MapObjectPlacement;
 class MapVisibility;
 class RenderScene;
 class ClusterOcclusion;
+class Renderer;
 
 struct DoodadSlot final {
 	std::size_t tile;
@@ -28,7 +29,8 @@ struct DoodadSlot final {
 
 class PresentationDoodads final {
 public:
-	void add(const PresentationMapObjectResource& resource, const MapObjectPlacement& placement, std::size_t tile,
+	void animate(std::uint64_t time, Renderer& renderer);
+	void add(PresentationMapObjectResource& resource, const MapObjectPlacement& placement, std::size_t tile,
 		DoodadSlot& slot, MapVisibility& tiles, RenderScene& scene);
 	void remove(const PresentationMapObjectResource& resource, DoodadSlot slot, MapVisibility& tiles,
 		RenderScene& scene);
@@ -62,7 +64,8 @@ private:
 	};
 
 	struct Model {
-		explicit Model(const PresentationMapObjectResource& resource);
+		explicit Model(PresentationMapObjectResource& resource);
+		PresentationMapObjectResource& resource;
 		bool fixedDetail;
 		std::size_t blendGroup = 0;
 		std::size_t references = 0;
@@ -102,6 +105,7 @@ private:
 	std::unordered_map<const PresentationMapObjectResource*, Model> models;
 	std::unordered_map<std::size_t, std::unordered_map<Model*, Cell>> cells;
 	std::vector<Model*> visibleModels;
+	std::vector<PresentationMapObjectResource*> animated;
 	std::vector<Transparent> transparent;
 	std::uint64_t visibilityPass = 0;
 	Camera lastCamera;

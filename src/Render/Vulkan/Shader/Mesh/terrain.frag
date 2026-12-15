@@ -20,7 +20,7 @@ layout(location = 0) out vec4 fragmentColor;
 
 void main() {
 	if (terrainShading == 2) {
-		fragmentColor = vec4(frame.horizon.rgb, 1.0);
+		fragmentColor = vec4(targetColor(frame.horizon.rgb), 1.0);
 		return;
 	}
 
@@ -93,4 +93,5 @@ void main() {
 	const float diffuse = max(dot(normalize(worldNormal), -frame.directionAmbient.xyz), 0.0);
 	const float illumination = frame.directionAmbient.w + diffuse * frame.colorIntensity.w;
 	fragmentColor = vec4(mix(albedo * frame.colorIntensity.rgb * illumination, frame.horizon.rgb, fog), 1.0);
+	fragmentColor.rgb = targetColor(fragmentColor.rgb);
 }

@@ -37,12 +37,36 @@ void VulkanRenderer::store_mesh(const MeshHandle handle, const MeshData& data) {
 	this->meshes->store(handle, data);
 }
 
+void VulkanRenderer::replace_mesh(MeshHandle handle, const MeshData& data) {
+	this->meshes->replace(handle, data, this->swapchain->retirement_serial());
+}
+
+void VulkanRenderer::update_mesh_vertices(MeshHandle handle, const MeshData& data) {
+	this->meshes->update_vertices(handle, data.vertices());
+}
+
+bool VulkanRenderer::bind_mesh_skin(MeshHandle handle, const MeshSkin& skin) {
+	return this->meshes->bind_skin(handle, skin);
+}
+
+void VulkanRenderer::update_mesh_pose(MeshHandle handle, std::span<const Matrix4> bones) {
+	this->meshes->update_pose(handle, bones);
+}
+
+void VulkanRenderer::store_mesh_effects(MeshHandle handle, std::span<const std::byte> data) {
+	meshes->store_effects(handle, data);
+}
+
+void VulkanRenderer::update_mesh_effects(MeshHandle handle, std::span<const std::byte> data) {
+	meshes->update_effects(handle, data);
+}
+
 void VulkanRenderer::remove_mesh(const MeshHandle handle) {
 	this->meshes->erase(handle, this->swapchain->retirement_serial());
 }
 
 void VulkanRenderer::store_material(const MaterialHandle handle, const MaterialData& data) {
-	this->materials->store(handle, data);
+	this->materials->store(handle, data, meshes->effects(data.effects()));
 }
 
 void VulkanRenderer::remove_material(const MaterialHandle handle) {

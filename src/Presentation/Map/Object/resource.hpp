@@ -20,11 +20,13 @@ class Renderer;
 
 class PresentationMapObjectResource final {
 public:
+	~PresentationMapObjectResource();
 	explicit PresentationMapObjectResource(std::shared_ptr<const MapObjectAsset> model) noexcept;
 
 	PresentationMapObjectResource(const PresentationMapObjectResource&) = delete;
 	PresentationMapObjectResource& operator=(const PresentationMapObjectResource&) = delete;
 
+	void animate(std::uint64_t time, Renderer& renderer);
 	void retain(PresentationTextureCache& textures, Renderer& renderer);
 	void release(MeshHandleAllocator& meshAllocator, MaterialHandleAllocator& materialAllocator,
 		PresentationMaterialCache& sharedMaterials, PresentationTextureCache& textures, Renderer& renderer);
@@ -52,6 +54,8 @@ public:
 
 private:
 	std::shared_ptr<const MapObjectAsset> objectModel;
+	struct Animation;
+	std::unique_ptr<Animation> animation;
 	std::vector<const AssetId*> retainedTextures;
 	std::vector<MaterialHandle> objectMaterials;
 	MeshHandle objectMesh, impostorMesh;

@@ -3,6 +3,9 @@
 #include "Render/Material/data.hpp"
 #include "Render/Material/material.hpp"
 
+#include "Render/Vulkan/buffer.hpp"
+
+#include <array>
 #include <volk.h>
 
 #include <cstddef>
@@ -25,7 +28,7 @@ public:
 	VulkanMaterialStore(const VulkanMaterialStore&) = delete;
 	VulkanMaterialStore& operator=(const VulkanMaterialStore&) = delete;
 
-	void store(MaterialHandle handle, const MaterialData& data);
+	void store(MaterialHandle handle, const MaterialData& data, VkDescriptorBufferInfo effects);
 	void erase(MaterialHandle handle, std::uint64_t retirementSerial);
 	void collect(std::uint64_t completedSerial) noexcept;
 	void bind(VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout, MaterialHandle handle) const noexcept;
@@ -66,8 +69,8 @@ private:
 	std::vector<std::size_t> materialPools;
 	VkDescriptorSetLayout descriptorLayout = VK_NULL_HANDLE;
 	std::vector<Pool> pools;
-	VkSampler textureSampler = VK_NULL_HANDLE;
-	VkSampler alphaSampler = VK_NULL_HANDLE;
+	VulkanBuffer emptyEffects;
+	std::array<VkSampler, 4> samplers {};
 };
 
 }

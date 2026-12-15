@@ -9,12 +9,16 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include <memory>
 
 namespace Northrend {
 
 class VulkanMeshArena;
+class VulkanMeshSkin;
 
 class VulkanMesh final {
+	friend class VulkanMeshStore;
+
 public:
 	VulkanMesh(VulkanMeshArena& arena, const MeshData& data);
 	~VulkanMesh();
@@ -38,6 +42,11 @@ private:
 	VulkanMeshArena& arena;
 	VulkanMeshAllocation allocation;
 	std::vector<Level> levels;
+	std::unique_ptr<VulkanMeshSkin> skin;
+	std::size_t vertexBytes;
+	std::vector<std::byte> pendingVertices, pendingEffects;
+	VulkanMeshAllocation effectAllocation {};
+	VkDescriptorBufferInfo effectBuffer {};
 	std::size_t levelsPerSection;
 	VkIndexType indexType;
 };

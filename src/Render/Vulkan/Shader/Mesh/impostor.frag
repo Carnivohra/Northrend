@@ -35,4 +35,5 @@ void main() {
 	fragmentColor = vec4(mix(sampleColor.rgb / sampleColor.a * frame.colorIntensity.rgb * light, frame.horizon.rgb,
 							 horizonFade(length(toSurface))),
 		1.0);
+	fragmentColor.rgb = targetColor(fragmentColor.rgb);
 }
